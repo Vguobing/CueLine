@@ -1,0 +1,73 @@
+import SwiftUI
+
+/// 设置页：跟读引擎参数（四级预设）、显示排版、关于与隐私（PRD 3.1）
+struct SettingsView: View {
+    @AppStorage("followPreset") private var followPreset = "均衡"
+    @AppStorage("fontSize") private var fontSize = 26.0
+    @AppStorage("readLineFraction") private var readLineFraction = 0.40
+    @AppStorage("featherFraction") private var featherFraction = 0.13
+    @AppStorage("autoSpeed") private var autoSpeed = 60.0
+    @AppStorage("mirrorH") private var mirrorH = false
+    @AppStorage("mirrorV") private var mirrorV = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("跟读引擎") {
+                    Picker("参数预设", selection: $followPreset) {
+                        Text("稳妥").tag("稳妥")
+                        Text("均衡").tag("均衡")
+                        Text("紧贴").tag("紧贴")
+                    }
+                    .pickerStyle(.segmented)
+                    Text("稳妥：宁可等待不抢跑，适合噪声环境；紧贴：跟得最紧，安静房间适用；均衡：默认。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section("显示与排版") {
+                    HStack {
+                        Text("字号")
+                        Slider(value: $fontSize, in: 18...44, step: 1)
+                        Text("\(Int(fontSize))").monospacedDigit().frame(width: 32)
+                    }
+                    HStack {
+                        Text("READ 线位置")
+                        Slider(value: $readLineFraction, in: 0.2...0.9)
+                        Text("\(Int(readLineFraction * 100))%").monospacedDigit().frame(width: 44)
+                    }
+                    HStack {
+                        Text("FEATHER 区大小")
+                        Slider(value: $featherFraction, in: 0.06...0.5)
+                        Text("\(Int(featherFraction * 100))%").monospacedDigit().frame(width: 44)
+                    }
+                    Text("FEATHER 越大滚动越柔缓（跟得松），越小越紧贴。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section("固定速度模式") {
+                    HStack {
+                        Text("滚动速度")
+                        Slider(value: $autoSpeed, in: 20...200, step: 5)
+                        Text("\(Int(autoSpeed))").monospacedDigit().frame(width: 40)
+                    }
+                }
+
+                Section("镜像翻转（提词器玻璃反射用）") {
+                    Toggle("水平镜像", isOn: $mirrorH)
+                    Toggle("垂直镜像", isOn: $mirrorV)
+                }
+
+                Section("关于与隐私") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("CueLine 1.0")
+                        Text("所有语音识别与对齐均在设备本地完成：无账号、无网络请求、无遥测，你的稿件和录音不会离开手机。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("开源致谢：open-prompter、Cue、promptpad（MIT）。")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .navigationTitle("设置")
+        }
+    }
+}

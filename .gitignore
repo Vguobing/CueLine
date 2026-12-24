@@ -1,0 +1,15 @@
+# Xcode
+DerivedData/
+build/
+*.xcodeproj
+!CueLine.xcodeproj
+
+# SwiftPM
+CueCore/.build/
+CueCore/.swiftpm/
+
+# macOS
+.DS_Store
+
+# 参考仓库（体积大，不入库；LICENSE 见 README）
+references/

@@ -1,0 +1,346 @@
+import SwiftUI
+import UIKit
+import AVFoundation
+import Speech
+import CueCore
+
+/// 提词编排器：引擎（游标）+ 语音后端（输入）+ 滚动控制器（输出）三合一。
+/// 单一游标驱动（PRD 0.3 第 3 条）：语音跟读 / 固定速度 / 手动共用同一 offset。
+@MainActor
+@Observable
+final class PrompterViewModel {
+    enum Mode: String, CaseIterable, Identifiable {
+        case voice = "语音跟读"
+        case fixed = "固定速度"
+        case manual = "手动"
+        var id: String { rawValue }
+    }
+
+    let script: ScriptItem
+    private(set) var scriptIndex: ScriptIndex
+    private(set) var engine: FollowEngine
+    private(set) var scroller = ScrollController()
+    private var backend: SpeechBackend?
+    private var lastCumulative = ""
+
+    // MARK: UI 状态
+    var mode: Mode = .voice
+    var isRunning = false
+    var state: FollowState = .waiting
+    var showDiagnostics = false
+    var statusMessage = ""
+    var isEngineActive = false // 语音后端是否已启动
+    var isDragging = false     // 手指是否正拖动稿件
+
+    /// 游标当前所在行（诊断面板用）
+    var lineOfCursor: Int {
+        guard let br = breakResult, !br.lines.isEmpty, scriptIndex.tokens.count > 0 else { return 0 }
+        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
+        return engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
+    }
+
+    // MARK: 布局参数（设置页可调）
+    var fontSize: CGFloat = 26
+    var readLineFraction: CGFloat = 0.40   // READ 线在视口的位置
+    var featherFraction: CGFloat = 0.13    // FEATHER 区高度比例
+    var autoSpeed: CGFloat = 60            // 固定速度模式 pt/s
+    var mirrorH = false
+    var mirrorV = false
+
+    // MARK: 布局缓存
+    private(set) var breakResult: LineBreaker.Result?
+    private(set) var viewportSize: CGSize = .zero
+    var lineHeight: CGFloat { fontSize * 1.7 }
+
+    private(set) var diagnostics: DiagnosticsSnapshot?
+
+    init(script: ScriptItem, preset: String) {
+        self.script = script
+        self.scriptIndex = ScriptIndex(rawText: script.content)
+        self.engine = FollowEngine(script: script.content, params: TuningParams.preset(named: preset))
+    }
+
+    // MARK: - 布局
+
+    func updateLayout(size: CGSize) {
+        guard size != viewportSize || breakResult == nil else { return }
+        viewportSize = size
+        rebuildBreakResult()
+        lastTickDate = nil
+    }
+
+    func applyFontSize() {
+        guard viewportSize != .zero else { return }
+        rebuildBreakResult()
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        lastTickDate = nil
+    }
+
+    private func rebuildBreakResult() {
+        let font = UIFont.systemFont(ofSize: fontSize)
+        breakResult = LineBreaker.breakLines(script: scriptIndex, font: font,
+                                             maxWidth: max(1, viewportSize.width - 32))
+    }
+
+    func changePreset(_ preset: String) {
+        engine.params = TuningParams.preset(named: preset)
+    }
+
+    var contentHeight: CGFloat {
+        CGFloat(breakResult?.lines.count ?? 1) * lineHeight + 80
+    }
+
+    func maxOffset() -> CGFloat {
+        max(0, contentHeight - viewportSize.height + 40)
+    }
+
+    /// 游标 → 滚动目标：让当前阅读行贴住 READ 线
+    func targetOffset() -> CGFloat {
+        guard let br = breakResult, !br.lines.isEmpty else { return 0 }
+        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
+        let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
+        let readY = viewportSize.height * readLineFraction
+        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readY)
+    }
+
+    // MARK: - 每帧驱动（TimelineView 调用）
+
+    func tick(now: Date) {
+        guard breakResult != nil, viewportSize != .zero else { return }
+        let target = targetOffset()
+        let maxOff = maxOffset()
+
+        switch mode {
+        case .voice where isRunning:
+            let dt = scrollerTickDelta(now: now)
+            scroller.voiceTrackingTick(target: target, dt: dt, maxOffset: maxOff,
+                                       featherFraction: featherFraction,
+                                       maxVelocity: 260, minVelocity: 40)
+        case .fixed where isRunning:
+            let delta = scroller.advance(now: now, speed: Double(autoSpeed))
+            scroller.apply(delta: delta, maxOffset: maxOff)
+            // 固定速度也推进游标（共用同一游标）
+            syncCursorFromOffset()
+        default:
+            break
+        }
+        syncStateForUI()
+    }
+
+    private var lastTickDate: Date?
+    private func scrollerTickDelta(now: Date) -> TimeInterval {
+        let dt: TimeInterval
+        if let last = lastTickDate {
+            dt = min(max(now.timeIntervalSince(last), 0.001), 0.1)
+        } else {
+            dt = 1.0 / 60.0
+        }
+        lastTickDate = now
+        return dt
+    }
+
+    private func syncCursorFromOffset() {
+        guard let br = breakResult, !br.lines.isEmpty else { return }
+        let readY = viewportSize.height * readLineFraction
+        let line = Int((scroller.offset + readY) / lineHeight)
+        let clampedLine = max(0, min(line, br.lines.count - 1))
+        let firstToken = br.lines[clampedLine].first ?? 0
+        if firstToken > engine.cursor {
+            engine.takeover(cursor: firstToken, currentCumulative: lastCumulative)
+        }
+    }
+
+    private func syncStateForUI() {
+        let d = engine.diagnostics(now: Date())
+        diagnostics = d
+        state = d.state
+    }
+
+    // MARK: - 语音跟读控制
+
+    func startVoice() {
+        guard !isEngineActive else { return }
+        statusMessage = ""
+        Task {
+            let ok = await requestPermissions()
+            guard !Task.isCancelled else { return }
+            if !ok {
+                statusMessage = "麦克风或语音识别权限被拒绝，请在「设置 → CueLine」中开启后重试。"
+                return
+            }
+            startBackend()
+        }
+    }
+
+    private func requestPermissions() async -> Bool {
+        if #available(iOS 17.0, *) {
+            let mic = await AVAudioApplication.requestRecordPermission()
+            guard mic else { return false }
+        } else {
+            let mic = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                AVAudioSession.sharedInstance().requestRecordPermission { c.resume(returning: $0) }
+            }
+            guard mic else { return false }
+        }
+        let speech = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            SFSpeechRecognizer.requestAuthorization { status in
+                c.resume(returning: status == .authorized)
+            }
+        }
+        return speech
+    }
+
+    private func startBackend() {
+        let vocab = biasVocabulary()
+        let onCumulative: @MainActor (String) -> Void = { [weak self] text in
+            self?.handleCumulative(text)
+        }
+        let onError: @MainActor (String) -> Void = { [weak self] msg in self?.handleError(msg) }
+        let onUnavailable: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            // iOS 26 引擎不可用（模型未装等）→ 无缝回退 SF（PRD 1.1 约束）
+            self.backend?.stop()
+            self.backend = nil
+            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onError: onError)
+        }
+
+        if #available(iOS 26.0, *) {
+            let analyzer = SpeechAnalyzerBackend()
+            let started = analyzer.start(
+                locale: Locale(identifier: "zh-CN"), contextualStrings: vocab,
+                onCumulative: onCumulative, onFinal: {}, onUnavailable: onUnavailable,
+                onError: onError
+            )
+            if started {
+                backend = analyzer
+                isEngineActive = true
+                isRunning = true
+                UIApplication.shared.isIdleTimerDisabled = true // F-08 屏幕常亮
+                return
+            }
+        }
+        // iOS < 26 或 Analyzer 拒绝：直接 SF
+        startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onError: onError)
+    }
+
+    private func startSFFallback(
+        vocabulary: [String],
+        onCumulative: @escaping @MainActor (String) -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) {
+        let sf = SFSpeechBackend()
+        let started = sf.start(
+            locale: Locale(identifier: "zh-CN"), contextualStrings: vocabulary,
+            onCumulative: onCumulative, onFinal: {}, onUnavailable: {},
+            onError: onError
+        )
+        if started {
+            backend = sf
+            isEngineActive = true
+            isRunning = true
+            UIApplication.shared.isIdleTimerDisabled = true
+        } else {
+            handleError("语音识别无法启动（请检查权限与系统语言支持）")
+        }
+    }
+
+    func stopVoice() {
+        backend?.stop()
+        backend = nil
+        isEngineActive = false
+        isRunning = false
+        scroller.resetVoiceVelocity()
+        UIApplication.shared.isIdleTimerDisabled = false
+        lastTickDate = nil
+    }
+
+    private func handleError(_ msg: String) {
+        statusMessage = msg
+        stopVoice()
+    }
+
+    /// 识别累积串 → 引擎
+    private func handleCumulative(_ text: String) {
+        lastCumulative = text
+        engine.consume(cumulative: text, at: Date())
+    }
+
+    /// 稿件词表偏置：去重后按长度取最能代表稿件的词（专名/术语优先）
+    private func biasVocabulary() -> [String] {
+        var freq: [String: Int] = [:]
+        var display: [String: String] = [:]
+        for t in scriptIndex.tokens {
+            freq[t.key, default: 0] += 1
+            if display[t.key] == nil { display[t.key] = t.raw }
+        }
+        let rare = freq.filter { $0.value <= 2 }.map { $0.key }
+        let ranked = rare.sorted { (display[$0] ?? "").count > (display[$1] ?? "").count }
+        return ranked.prefix(60).compactMap { display[$0] }
+    }
+
+    // MARK: - 手动接管 / 跳转
+
+    private var dragBaseOffset: CGFloat = 0
+
+    func dragStarted() {
+        dragBaseOffset = scroller.offset
+        if mode == .fixed { isRunning = false }
+    }
+
+    func dragChanged(_ translation: CGSize) {
+        scroller.beginUserHold()
+        scroller.seek(to: dragBaseOffset - translation.height, maxOffset: maxOffset())
+    }
+
+    func dragEnded() {
+        scroller.endUserHold()
+        lastTickDate = nil
+        guard let br = breakResult, !br.lines.isEmpty else { return }
+        // 松手后语音追踪从新位置续接（PRD F-05）
+        let readY = viewportSize.height * readLineFraction
+        let line = max(0, min(Int((scroller.offset + readY) / lineHeight), br.lines.count - 1))
+        let token = br.lines[line].first ?? 0
+        engine.takeover(cursor: token, currentCumulative: lastCumulative)
+        state = .following
+    }
+
+    func jumpToParagraph(_ index: Int) {
+        let paragraphs = scriptIndex.paragraphs
+        guard index >= 0, index < paragraphs.count else { return }
+        let startToken = paragraphs[index].lowerBound
+        engine.takeover(cursor: startToken, currentCumulative: lastCumulative)
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        lastTickDate = nil
+    }
+
+    func jumpLine(_ delta: Int) {
+        guard let br = breakResult, !br.lines.isEmpty else { return }
+        let line = engine.cursor > 0
+            ? br.lineOfToken[max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))]
+            : 0
+        let newLine = max(0, min(line + delta, br.lines.count - 1))
+        let token = br.lines[newLine].first ?? 0
+        engine.takeover(cursor: token, currentCumulative: lastCumulative)
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        lastTickDate = nil
+    }
+
+    func reset() {
+        engine.reset()
+        scroller.reset()
+        lastCumulative = ""
+        lastTickDate = nil
+        state = .waiting
+    }
+
+    /// 稿件更新后重建索引
+    func reloadScript() {
+        scriptIndex = ScriptIndex(rawText: script.content)
+        engine = FollowEngine(script: script.content, params: engine.params)
+        breakResult = nil
+        reset()
+        if viewportSize != .zero {
+            updateLayout(size: viewportSize)
+        }
+    }
+}

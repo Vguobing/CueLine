@@ -1,0 +1,30 @@
+name: CueLine
+options:
+  bundleIdPrefix: com.cueline
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  CueCore:
+    path: ./CueCore
+targets:
+  CueLine:
+    type: application
+    platform: iOS
+    sources:
+      - CueLine
+    dependencies:
+      - package: CueCore
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.cueline.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。"
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown"
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
