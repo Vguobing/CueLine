@@ -131,3 +131,8 @@
 - 修复：PrompterCanvasView.swift draw(_:) 文字绘制段先 saveGState → textMatrix=.identity → translateBy(0, bounds.height) → scaleBy(1,-1)，基线改用 bounds.height - baselineTopDown；锚点条仍在 UIKit 坐标系画。
 - 验证：build-for-testing 成功 → 真机 DeviceReviewUITests/testJ3_PrompterControls 通过（25.8s）→ 导出 7 张截图（/tmp/phase1-textfix.xcresult）肉眼确认：文字方向正确，米金高亮条、底部渐隐正常。
 - 升版 V0.1.1（project.yml 0.1.1 / build 41 + CHANGELOG + UpdateLog），工作手册踩坑表加第 14 条。仅本地提交，未推送。
+- 05:10 用户指示「安排一下分发活给 agent 们去干」。已并行派出 3 个独立 worktree 任务（基于 main 62f5bc1）：
+  ① Vorenus（Lead Engineer）→ Phase 3 跟读正确性：统一下标口径（英文/数字 token 对齐）、重连不归零、跳转保持期 8 秒（CueCore + 少量 VM）
+  ② Pullo（Fast Executor）→ Phase 2 QCam 对齐界面：顶部状态行进状态栏行、浮窗毛玻璃/把手/位置记忆、红色圆形声波钮、8 键工具条、3 面板（显示设置/提词器面板/滚动速度）、提词台模式
+  ③ Atia（Quality Auditor，只读）→ 审查 Phase 1 丝滑引擎实现（引用环/线程/滚动边界/CoreText/状态同步/物理数学），只出发现清单不改文件
+  约定：agent 不碰 docs/、不跑真机、不 push、完成后各自 commit 在 worktree 分支；主控统一合并 + 真机验收。

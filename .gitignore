@@ -15,3 +15,6 @@ CueCore/.swiftpm/
 references/
 xcuserdata/
 *.xcuserstate
+
+# Claude Code 工作树（并行 agent 的临时 worktree，不入库）
+.claude/
