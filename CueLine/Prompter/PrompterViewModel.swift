@@ -129,8 +129,8 @@ final class PrompterViewModel {
     var panelDragBase: CGSize?
     /// 展开面板（工具条上方设置行）占用高度：防止展开后与底部录制栏/标签栏遮挡
     private(set) var expandedPanelReserve: CGFloat = 0
-    /// 「panelOpacity」浮窗不透明度（默认 80%，QCam 同款）
-    var panelOpacity: CGFloat = 0.80
+    /// 「panelOpacity」浮窗浓度（V0.0.047 起默认 35%：旧默认 80% 叠在毛玻璃上近乎全黑；35% 才通透、文字仍清晰）
+    var panelOpacity: CGFloat = 0.35
     /// 「panelHeightLevel」提词器高度档位：0 小 / 1 中 / 2 大（默认大）
     var panelHeightLevel: Int = 2
 

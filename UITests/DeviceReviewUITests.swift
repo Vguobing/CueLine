@@ -81,14 +81,15 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(2)
         attach("J3_跟读开启")
 
-        // V0.0.045：跳到结尾收进「⋯ 更多」菜单
+        // V0.0.047：点「更多」→ 胶囊原地横排展开（排版 / 速度 / 外观 / 匀速 / 结尾 / 收起）
         let more = app.buttons["moreButton"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        XCTAssertTrue(app.buttons["stageButton"].exists, "四键常态应有「文稿」键")
         more.tap()
         sleep(1)
-        attach("J3_更多菜单")
+        attach("J3_更多横排工具")
         let jumpEnd = app.buttons["menuJumpEnd"].firstMatch
-        XCTAssertTrue(jumpEnd.waitForExistence(timeout: 3), "更多菜单里没有跳到结尾")
+        XCTAssertTrue(jumpEnd.waitForExistence(timeout: 3), "横排工具里没有结尾")
         jumpEnd.tap()
         sleep(1)
         attach("J3_跳到结尾")
@@ -96,13 +97,13 @@ final class DeviceReviewUITests: XCTestCase {
         app.buttons["menuJumpEnd"].firstMatch.tap()
         sleep(1)
 
-        // 字号 −/＋ 在「⋯ 更多 → 显示设置」内
+        // 字号 −/＋ 在「更多 → 排版」面板内
         more.tap(); sleep(1)
-        let display = app.buttons["menuDisplay"].firstMatch
-        XCTAssertTrue(display.waitForExistence(timeout: 3), "更多菜单里没有显示设置")
-        display.tap()
+        let layout = app.buttons["menuLayout"].firstMatch
+        XCTAssertTrue(layout.waitForExistence(timeout: 3), "横排工具里没有排版")
+        layout.tap()
         sleep(1)
-        attach("J3_显示设置面板")
+        attach("J3_排版面板")
 
         // 字号加 ×2（验证文字变大不溢出）
         let fontPlus = app.buttons["fontPlus"].firstMatch
@@ -116,12 +117,10 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(1)
         attach("J3_字号减回")
 
-        app.buttons["menuBack"].firstMatch.tap() // 返回更多主菜单
-        sleep(1)
-        more.tap() // 收起菜单
+        app.buttons["menuCollapse"].firstMatch.tap() // 收起工具行，回到四键常态
         sleep(1)
 
-        // 「回到开头」在主控胶囊左侧（菜单展开时也可点）
+        // 「复位」（原回到开头）在四键托盘左侧
         let reset = app.buttons["jumpUp"].firstMatch
         reset.tap()
         sleep(1)
@@ -239,7 +238,12 @@ final class DeviceReviewUITests: XCTestCase {
         let rec = app.buttons["recordButton"].firstMatch
         XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
         rec.tap()
-        sleep(12)
+        // V0.0.047：默认倒计时 3 秒——先出现倒计时浮层，倒计时结束自动开录
+        let cd = app.descendants(matching: .any).matching(identifier: "countdownOverlay").firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 2), "点录制后应出现倒计时浮层")
+        attach("J5_倒计时中")
+        XCTAssertTrue(app.buttons["recordPause"].firstMatch.waitForExistence(timeout: 8), "倒计时结束应自动开始录制")
+        sleep(10)
         attach("J5_录制中12秒")
         XCTAssertTrue(app.buttons["recordPause"].firstMatch.exists, "录制中应出现暂停键")
         rec.tap() // 同一位置再点 = 停止保存（录制中仍是 recordButton）
@@ -262,8 +266,8 @@ final class DeviceReviewUITests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
         more.tap()
         sleep(1)
-        attach("J7_更多菜单")
-        app.buttons["menuAutoScroll"].firstMatch.tap()
+        attach("J7_更多横排工具")
+        app.buttons["menuAutoScroll"].firstMatch.tap() // 匀速
         sleep(2)
         print("[J7] 自动滚动 2s 后: \(readLabel())")
         attach("J7_自动滚动中")
@@ -275,11 +279,11 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(1)
         print("[J7] 停止自动滚动后: \(afterPause) → 1s后: \(readLabel())")
 
-        // 2) 滚动速度面板（− 13 ＋）：⋯ 更多 → 滚动速度
+        // 2) 速度面板（档位）：更多 → 速度
         more.tap(); sleep(1)
         app.buttons["menuSpeed"].firstMatch.tap()
         sleep(1)
-        attach("J7_滚动速度面板")
+        attach("J7_速度面板")
         let speedPlus = app.buttons["speedPlus"].firstMatch
         if speedPlus.waitForExistence(timeout: 3) {
             speedPlus.tap()
@@ -290,32 +294,27 @@ final class DeviceReviewUITests: XCTestCase {
         } else {
             print("[J7] speedPlus 不存在")
         }
-        app.buttons["menuBack"].firstMatch.tap() // 回主菜单
-        sleep(1)
-        more.tap() // 收起菜单
+        app.buttons["menuCollapse"].firstMatch.tap() // 收起工具行
         sleep(1)
 
-        // 3) 提词器外观（不透明度 / 高度）：⋯ 更多 → 提词器外观
+        // 3) 外观面板（浓度 / 高度）：更多 → 外观
         more.tap(); sleep(1)
         app.buttons["menuAppearance"].firstMatch.tap()
         sleep(1)
-        attach("J7_提词器外观面板")
-        app.buttons["menuBack"].firstMatch.tap()
-        sleep(1)
-        more.tap()
+        attach("J7_外观面板")
+        app.buttons["menuCollapse"].firstMatch.tap()
         sleep(1)
 
-        // 4) 提词台模式：进入 → 截图 → 收起
-        more.tap(); sleep(1)
-        app.buttons["menuStage"].firstMatch.tap()
+        // 4) 文稿模式（全屏大字）：四键托盘「文稿」→ 进入 → 截图 → 收起
+        app.buttons["stageButton"].firstMatch.tap()
         sleep(2)
-        attach("J7_提词台模式")
+        attach("J7_文稿模式")
         let close = app.buttons["stageClose"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "提词台收起键不存在")
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "文稿收起键不存在")
         close.tap()
         sleep(2)
-        attach("J7_退出提词台")
-        XCTAssertTrue(app.buttons["moreButton"].firstMatch.waitForExistence(timeout: 5), "退出提词台应回到主界面")
+        attach("J7_退出文稿模式")
+        XCTAssertTrue(app.buttons["moreButton"].firstMatch.waitForExistence(timeout: 5), "退出文稿模式应回到四键托盘")
     }
 
     /// 审查 8（Phase 4）：设置接线——设置页改动即时生效（柔缓度/锚点/镜像）+ 隐私文案 + 恢复默认
@@ -378,5 +377,51 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(2)
         attach("J8_回提词页")
         XCTAssertTrue(app.buttons["voiceToggle"].firstMatch.waitForExistence(timeout: 8), "回提词页应正常显示")
+    }
+
+    /// 审查 9（V0.0.047）：拍摄倒计时——设置页切 5 秒 → 点录制出现倒计时浮层 → 3 秒后仍未开录 → 再点录制键取消 → 不会偷偷开录 → 改回 3 秒
+    func testJ9_RecordCountdown() {
+        let settingsTab = app.tabBars.buttons["设置"].firstMatch
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 10), "设置标签不存在")
+        settingsTab.tap()
+        sleep(1)
+        app.swipeUp() // 「录制」分区在镜像翻转之后（折叠列表懒加载，先滚到可见）
+        sleep(1)
+        let seg5 = app.buttons["5 秒"].firstMatch
+        XCTAssertTrue(seg5.waitForExistence(timeout: 5), "设置页没有「5 秒」倒计时选项")
+        seg5.tap()
+        sleep(1)
+        attach("J9_设置页倒计时5秒")
+
+        let prompterTab = app.tabBars.buttons["提词"].firstMatch
+        prompterTab.tap()
+        waitForReady()
+        sleep(1)
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
+        rec.tap()
+        let cd = app.descendants(matching: .any).matching(identifier: "countdownOverlay").firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 2), "点录制后应出现倒计时浮层")
+        print("[J9] 倒计时浮层=\(cd.label)")
+        attach("J9_倒计时中")
+        sleep(3)
+        XCTAssertFalse(app.buttons["recordPause"].firstMatch.exists, "5 秒倒计时未结束不应开录")
+        rec.tap() // 倒计时中再点录制键 = 取消
+        sleep(1)
+        XCTAssertFalse(cd.exists, "取消后倒计时浮层应消失")
+        attach("J9_已取消倒计时")
+        sleep(3) // 等过原本 5 秒点，确认取消后不会偷偷开录
+        XCTAssertFalse(app.buttons["recordPause"].firstMatch.exists, "取消后不应开始录制")
+
+        // 改回 3 秒，避免把设备设置留在 5 秒
+        settingsTab.tap()
+        sleep(1)
+        app.swipeUp()
+        sleep(1)
+        let seg3 = app.buttons["3 秒"].firstMatch
+        XCTAssertTrue(seg3.waitForExistence(timeout: 5), "设置页没有「3 秒」倒计时选项")
+        seg3.tap()
+        sleep(1)
+        attach("J9_改回3秒")
     }
 }

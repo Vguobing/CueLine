@@ -13,12 +13,19 @@ struct CueLineApp: App {
     private let container: ModelContainer
 
     init() {
+        // 外观迁移（V0.0.047）：旧版默认「不透明度 80%」叠在毛玻璃上近乎全黑（用户反馈变成黑框）→ 新默认 35%；
+        // 存的是旧默认值（0.80，或本版试装过的 0.55 中间默认）时自动换成新默认，用户手动调过的值不动
+        if let v = UserDefaults.standard.object(forKey: "panelOpacity") as? Double,
+           abs(v - 0.80) < 0.001 || abs(v - 0.55) < 0.001 {
+            UserDefaults.standard.set(0.35, forKey: "panelOpacity")
+        }
         #if DEBUG
         // UI 测试卫生：`-resetSettings` 启动参数把 13 个 @AppStorage 设置键还原为默认值
         // （XCUITest 拖滑杆落点有偏差，无法精确拖回默认档；仅 DEBUG 生效）
+        // 注意：不重置 panelOpacity——外观浓度属于用户偏好，测试不动它
         if CommandLine.arguments.contains("-resetSettings") {
             for key in ["fontSize", "lineHeightRatio", "textMargin", "textAlign", "autoLineBreak", "featherFraction",
-                        "readLineFraction", "autoSpeed", "panelOpacity", "panelHeightLevel",
+                        "readLineFraction", "autoSpeed", "recordCountdown", "panelHeightLevel",
                         "panelTopOffset", "mirrorH", "mirrorV"] {
                 UserDefaults.standard.removeObject(forKey: key)
             }

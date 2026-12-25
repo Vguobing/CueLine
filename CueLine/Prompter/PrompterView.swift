@@ -76,52 +76,6 @@ struct ControlKey: View {
     }
 }
 
-/// 录制主键（76pt）：白色外环 + 红色渐变芯；录制中红芯形变为圆角方块（停止并保存）、外环变红、
-/// 轻微呼吸；按下有触感反馈。位置在胶囊正中，单手拇指可达。
-struct RecordButton: View {
-    let isRecording: Bool
-    let isPaused: Bool
-    let onStart: () -> Void
-    let onStop: () -> Void
-
-    @State private var breathing = false
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            if isRecording { onStop() } else { onStart() }
-        } label: {
-            ZStack {
-                Circle()
-                    .strokeBorder(isRecording ? PrompterPalette.accentRed.opacity(0.85) : Color.white.opacity(0.95),
-                                  lineWidth: 3.5)
-                    .frame(width: 76, height: 76)
-                RoundedRectangle(cornerRadius: isRecording ? 8 : 31, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 1.0, green: 0.36, blue: 0.30),
-                                                  Color(red: 0.90, green: 0.19, blue: 0.16)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: isRecording ? 30 : 62, height: isRecording ? 30 : 62)
-                    .scaleEffect(isRecording && !isPaused ? (breathing ? 1.0 : 0.90) : 1.0)
-                    .shadow(color: Color.black.opacity(0.25), radius: 3, y: 1)
-            }
-            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isRecording)
-            .frame(width: 76, height: 76)
-            .contentShape(Circle())
-        }
-        .buttonStyle(PressableControlStyle())
-        .accessibilityIdentifier("recordButton")
-        .accessibilityLabel(isRecording ? "停止并保存录制" : "开始录制")
-        .onChange(of: isRecording) { _, rec in
-            if rec {
-                breathing = false
-                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathing = true }
-            } else {
-                withAnimation(.easeOut(duration: 0.2)) { breathing = false }
-            }
-        }
-    }
-}
-
 /// 五根声波条（待办 3）：语音跟踪开启时随麦克风音量（0…1）实时起伏，静音时低矮；
 /// 关闭时是静态小波形。红色圆钮（开）/ 米白圆钮（关）底不变。
 struct WaveformIcon: View {
@@ -178,71 +132,10 @@ struct VoiceToggleButton: View {
     }
 }
 
-/// 「⋯ 更多」菜单的一行（44pt 高）：左图标 + 标题 + 可选右箭头
-struct MenuRow: View {
-    let icon: String
-    let title: String
-    let id: String
-    var trailingChevron: Bool = false
-    var highlighted: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.9))
-                    .frame(width: 24)
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.95))
-                Spacer(minLength: 8)
-                if trailingChevron {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.4))
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
-        .accessibilityLabel(title)
-    }
-}
-
-/// 子面板顶部「‹ 返回」行（回到「更多」主菜单）
-struct MenuBackRow: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .bold))
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                Spacer(minLength: 8)
-            }
-            .foregroundStyle(Color.white.opacity(0.82))
-            .padding(.horizontal, 8)
-            .frame(height: 40)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("menuBack")
-        .accessibilityLabel("返回更多菜单")
-    }
-}
-
 // MARK: - 提词播放页（Phase 2：QCam 对齐界面）
 
-/// 提词页：全屏相机预览 + 顶部自绘状态行（隐藏系统状态栏）+ QCam 式提词浮窗 +
-/// 红色声波圆钮 + 底部深色玻璃主控胶囊（回到开头 / 录制 / ⋯ 更多菜单）+ 全屏提词台模式
+/// 提词页：全屏相机预览 + 顶部自绘状态行（隐藏系统状态栏）+ QCam 式提词浮窗（左下角编辑键 + 右下角红色声波钮）+
+/// 底部四键玻璃托盘（复位 / 录制 / 文稿 / 更多）+ 全屏大字模式（文稿）
 struct PrompterView: View {
     let item: ScriptItem
     // 默认值与 SettingsView / PrompterViewModel 统一（QCam：字号 33、行高 1.15、速度档位 13）
@@ -252,9 +145,10 @@ struct PrompterView: View {
     @AppStorage("textAlign") private var storedTextAlign = "left"
     @AppStorage("autoLineBreak") private var storedAutoLineBreak = true
     @AppStorage("autoSpeed") private var storedAutoSpeed = 78.0
+    @AppStorage("recordCountdown") private var storedRecordCountdown = 3   // 拍摄倒计时（秒；0=关闭）
     @AppStorage("featherFraction") private var storedFeatherFraction = 0.13
     @AppStorage("readLineFraction") private var storedReadLineFraction = 0.56
-    @AppStorage("panelOpacity") private var storedPanelOpacity = 0.80
+    @AppStorage("panelOpacity") private var storedPanelOpacity = 0.35   // V0.0.047：默认 80% 压得近乎全黑 → 35% 通透玻璃
     @AppStorage("panelHeightLevel") private var storedPanelHeightLevel = 2
     @AppStorage("panelTopOffset") private var storedPanelTopOffset = 0.0
     @AppStorage("mirrorH") private var mirrorH = false
@@ -263,8 +157,10 @@ struct PrompterView: View {
     @State private var vm: PrompterViewModel?
     @State private var camera = CameraManager.shared
     @State private var editingItem: ScriptItem?     // 编辑键打开的稿件编辑器
-    @State private var isStageMode = false          // 提词台模式
-    @State private var skipAutoVoiceOnReturn = false // 从提词台返回时不再自动开跟读（尊重用户在台内关掉的选择）
+    @State private var isStageMode = false          // 文稿（全屏大字）模式
+    @State private var skipAutoVoiceOnReturn = false // 从文稿模式返回时不再自动开跟读（尊重用户在台内关掉的选择）
+    @State private var countdownValue: Int? = nil   // 拍摄倒计时剩余秒数（nil=未在倒计时）
+    @State private var countdownTask: Task<Void, Never>? = nil
 
     var body: some View {
         // 主体拆成 baseContent + 用一份设置快照 onChange（而不是十多个 onChange 链）：
@@ -276,6 +172,7 @@ struct PrompterView: View {
             .onChange(of: settingsSnapshot) { old, new in applySettingsChange(from: old, to: new) }
             .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
             .onDisappear {
+                cancelCountdown()
                 vm?.stopTicking()
                 vm?.stopVoice()
             }
@@ -382,19 +279,73 @@ struct PrompterView: View {
 
     private func prompter(_ vm: PrompterViewModel) -> some View {
         ZStack(alignment: .bottom) {
-            // 全屏相机预览 + 顶部状态行 + 提词浮窗（坐标 = 整屏坐标）
-            teleprompterArea(vm)
-            // 底部主控胶囊（回到开头 / 录制 / ⋯ 更多）+ 上弹菜单：悬浮在画面底部，单手拇指可达
-            BottomControlBar(vm: vm, camera: camera, onEdit: { editingItem = item }, onEnterStage: {
-                skipAutoVoiceOnReturn = true
-                vm.setStageMode(true)
-                isStageMode = true
-            })
+            // 全屏相机预览 + 顶部状态行 + 提词浮窗（坐标 = 整屏坐标；浮窗左下角编辑键 → editingItem）
+            teleprompterArea(vm, onEdit: { editingItem = item })
+            // 底部四键玻璃托盘（复位 / 录制 / 文稿 / 更多）+ 横排工具行：悬浮在画面底部，单手拇指可达
+            BottomControlBar(vm: vm, camera: camera,
+                             countdownValue: countdownValue,
+                             onRecordTap: { handleRecordTap() },
+                             onEnterStage: {
+                                 skipAutoVoiceOnReturn = true
+                                 vm.setStageMode(true)
+                                 isStageMode = true
+                             })
             .padding(.bottom, 12)
         }
+        // 拍摄倒计时中心浮层（不拦点击：倒计时中仍可点录制键取消）
+        .overlay {
+            if let n = countdownValue {
+                RecordCountdownOverlay(value: n)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: countdownValue)
         .overlay(alignment: .top) { toastOverlay(vm) }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+
+    // MARK: 拍摄倒计时（V0.0.047：按下录制键 → 3/5/7 秒倒计时 → 自动开录；倒计时中再点录制键 = 取消）
+
+    /// 录制键点击：配置了倒计时（默认 3 秒）→ 先显示大号数字再开录；关闭（0）→ 立即开录
+    private func handleRecordTap() {
+        if countdownValue != nil {
+            cancelCountdown()
+            vm?.showToast("已取消倒计时")
+            return
+        }
+        let seconds = storedRecordCountdown
+        guard seconds > 0 else {
+            camera.startRecording()
+            return
+        }
+        countdownTask?.cancel()
+        countdownValue = seconds
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        countdownTask = Task { @MainActor in
+            var remaining = seconds
+            while remaining > 0 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return } // 被取消：安静退出
+                guard !Task.isCancelled, countdownValue != nil else { return }
+                remaining -= 1
+                if remaining > 0 {
+                    countdownValue = remaining
+                    UIImpactFeedbackGenerator(style: remaining == 1 ? .medium : .light).impactOccurred()
+                } else {
+                    // 最后 1 秒走完：数字消失，开始真正录制（前几秒不进视频）
+                    countdownValue = nil
+                    countdownTask = nil
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    camera.startRecording()
+                }
+            }
+        }
+    }
+
+    private func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdownValue = nil
     }
 
     // MARK: 顶部状态行（屏幕最顶一行，与灵动岛同一行；左右两端避开灵动岛）
@@ -490,7 +441,7 @@ struct PrompterView: View {
 
     // MARK: 提词区（全屏坐标：相机 + 浮窗 + 顶部状态行）
 
-    private func teleprompterArea(_ vm: PrompterViewModel) -> some View {
+    private func teleprompterArea(_ vm: PrompterViewModel, onEdit: @escaping () -> Void) -> some View {
         GeometryReader { geo in
             // 全屏 GeometryReader 忽略安全区后 safeAreaInsets 可能为 0，用窗口安全区兜底
             let safeTop = geo.safeAreaInsets.top > 1 ? geo.safeAreaInsets.top : ScreenInsets.top
@@ -501,7 +452,7 @@ struct PrompterView: View {
                     .ignoresSafeArea()
 
                 // 提词浮窗：顶部对齐 + offset 平移（offset 不触发父布局重排，拖动无残影/抖动）
-                TeleprompterPanel(vm: vm)
+                TeleprompterPanel(vm: vm, onEdit: onEdit)
                     .offset(x: vm.panelLeadingPadding, y: vm.panelTopPadding)
             }
             .scaleEffect(x: vm.mirrorH ? -1 : 1, y: vm.mirrorV ? -1 : 1)
@@ -534,15 +485,17 @@ struct PrompterView: View {
 
 // MARK: - 提词浮窗（拖动把手 + 文本区 + 红色声波圆钮）
 
-/// 工具条下方可展开的 3 个设置面板（收进「⋯ 更多」菜单）
+/// 底部「更多 → 横排工具」可展开的 3 个设置面板（V0.0.047 起 2 字命名）
 private enum PrompterPanelKind {
-    case display        // 显示设置：字号 / 行高 / 边距 / 对齐
-    case speed          // 滚动速度：− 13 ＋
-    case teleprompter   // 提词器外观：不透明度 / 提词器高度
+    case layout         // 排版：字号 / 行高 / 边距 / 对齐 / 断行
+    case speed          // 速度：档位
+    case appearance     // 外观：浓度 / 高度
 }
 
 struct TeleprompterPanel: View {
     let vm: PrompterViewModel
+    /// 方框左下角「编辑稿件」小玻璃圆钮（用户要求：编辑不进底部菜单，放方框左下角）
+    let onEdit: () -> Void
 
     /// 浮窗位置记忆（用户拖把手下移量 0...180pt，重启后保留）
     @AppStorage("panelTopOffset") private var storedPanelTopOffset = 0.0
@@ -592,6 +545,26 @@ struct TeleprompterPanel: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
             )
+            // 编辑稿件：方框左下角小玻璃圆钮（与右下角红色声波钮左右对称）
+            .overlay(alignment: .bottomLeading) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onEdit()
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color.black.opacity(0.28)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressableControlStyle())
+                .accessibilityIdentifier("editScriptButton")
+                .accessibilityLabel("编辑稿件")
+                .padding(.leading, 8)
+                .padding(.bottom, 7)
+            }
 
             // 语音跟踪钮：方框内右侧中下边缘（QCam 位置）；红=开、米白=关
             VoiceToggleButton(vm: vm)
@@ -601,33 +574,162 @@ struct TeleprompterPanel: View {
     }
 }
 
-// MARK: - 底部主控胶囊 + 「⋯ 更多」菜单（V0.0.045 设计改版）
+// MARK: - 底部四键玻璃托盘 + 横排工具行 + 设置面板（V0.0.047 用户定稿：2 字命名）
 
-/// 「⋯ 更多」卡片当前显示的内容
+/// 底部工具行当前状态
 enum BottomMenuKind: Equatable {
-    case closed
-    case root        // 主菜单：显示设置 / 滚动速度 / 提词器外观 / 自动滚动 / 跳到结尾 / 编辑稿件 / 提词台模式
-    case display     // 显示设置 4 行（字号 / 行高 / 边距 / 对齐）
-    case speed       // 滚动速度 1 行
-    case appearance  // 提词器外观 2 行（不透明度 / 高度）
+    case closed      // 四键常态：复位 / 录制 / 文稿 / 更多
+    case tools       // 点「更多」后原地横排展开：排版 / 速度 / 外观 / 匀速 / 结尾 / 收起
+    case layout      // 排版面板：字号 / 行高 / 边距 / 对齐 / 断行
+    case speed       // 速度面板：档位
+    case appearance  // 外观面板：浓度 / 高度
+
+    /// 是否正在显示某个调节面板
+    var isPanelOpen: Bool { self == .layout || self == .speed || self == .appearance }
+    /// 是否处于工具行（横排展开，含面板展开时）
+    var showsTools: Bool { self != .closed }
 }
 
-/// 底部主控胶囊 + 「⋯ 更多」菜单（乔布斯视角改版，2026-12-26 用户批准）：
-/// - 空闲态：[回到开头 48] [录制 76（白环红芯）] [⋯ 更多 48]
-/// - 录制态：[暂停/继续 48] [停止 76（红芯形变方块）] [拍照 48]——原位形变，不跳位
-/// - ⋯ 菜单向上弹出：把「准备类」功能（显示设置 / 滚动速度 / 提词器外观 / 自动滚动 / 跳到结尾 /
-///   编辑稿件 / 提词台模式）收进菜单；主控条只留最高频的动作。材质与提词浮窗同族（深色 ultraThinMaterial）。
+/// 托盘键（V0.0.047）：上图标 + 下 2 字标签，统一触控区；高亮 = 浅白圆角底 + 红色图标
+struct DockKey: View {
+    let icon: String
+    let title: String
+    let id: String
+    var width: CGFloat = 56
+    var highlighted: Bool = false
+    var dimmed: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .frame(height: 24)
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .kerning(0.5)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(dimmed ? Color.white.opacity(0.28)
+                                    : (highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.92)))
+            .frame(width: width, height: 54)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(highlighted ? 0.16 : 0.001)))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(PressableControlStyle())
+        .disabled(dimmed)
+        .accessibilityIdentifier(id)
+        .accessibilityLabel(title)
+    }
+}
+
+/// 录制主键（54pt 白环红芯 + 「录制/停止」小字）：录制中红芯形变为圆角方块、外环变红、轻微呼吸；
+/// 按下有触感反馈。位置在四键托盘的正中偏左（拇指自然可达）。
+struct RecordButton: View {
+    let isRecording: Bool
+    let isPaused: Bool
+    let onStart: () -> Void
+    let onStop: () -> Void
+
+    @State private var breathing = false
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            if isRecording { onStop() } else { onStart() }
+        } label: {
+            VStack(spacing: 2) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(isRecording ? PrompterPalette.accentRed.opacity(0.85) : Color.white.opacity(0.95),
+                                      lineWidth: 3)
+                        .frame(width: 54, height: 54)
+                    RoundedRectangle(cornerRadius: isRecording ? 6 : 22, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(red: 1.0, green: 0.36, blue: 0.30),
+                                                      Color(red: 0.90, green: 0.19, blue: 0.16)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: isRecording ? 22 : 44, height: isRecording ? 22 : 44)
+                        .scaleEffect(isRecording && !isPaused ? (breathing ? 1.0 : 0.88) : 1.0)
+                        .shadow(color: Color.black.opacity(0.25), radius: 3, y: 1)
+                }
+                .frame(width: 54, height: 54)
+                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isRecording)
+                Text(isRecording ? "停止" : "录制")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .kerning(0.5)
+                    .foregroundStyle(isRecording ? PrompterPalette.accentRed : Color.white.opacity(0.92))
+            }
+            .frame(width: 62, height: 70)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableControlStyle())
+        .accessibilityIdentifier("recordButton")
+        .accessibilityLabel(isRecording ? "停止并保存录制" : "开始录制")
+        .onChange(of: isRecording) { _, rec in
+            if rec {
+                breathing = false
+                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathing = true }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { breathing = false }
+            }
+        }
+    }
+}
+
+/// 拍摄倒计时浮层（3 → 2 → 1）：屏幕中央大号玻璃圆盘；最后 1 秒红色放大；不拦截点击（仍可点录制键取消）
+struct RecordCountdownOverlay: View {
+    let value: Int
+    private var isFinal: Bool { value <= 1 }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle().fill(.ultraThinMaterial)
+                Circle().fill(Color.black.opacity(0.35))
+                Circle().strokeBorder(isFinal ? PrompterPalette.accentRed : Color.white.opacity(0.9), lineWidth: 4)
+                Text("\(value)")
+                    .font(.system(size: 88, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isFinal ? PrompterPalette.accentRed : Color.white)
+                    .contentTransition(.numericText(countsDown: true))
+            }
+            .frame(width: 168, height: 168)
+            .scaleEffect(isFinal ? 1.06 : 1.0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.65), value: value)
+            Text("轻点录制键可取消")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.white.opacity(0.88))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color.black.opacity(0.4)))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("countdownOverlay")
+        .accessibilityLabel("倒计时 \(value) 秒")
+        .allowsHitTesting(false)
+    }
+}
+
+/// 底部四键玻璃托盘 + 横排工具行（V0.0.047 用户定稿）：
+/// - 常态（4 键，统一 2 字）：[复位 56] [录制 62（白环红芯）] [文稿 56] [更多 56]
+/// - 录制态（3 键）：[暂停/继续] [停止（红芯形变方块 + 呼吸）] [拍照]
+/// - 点「更多」→ 胶囊原地横排展开：[排版] [速度] [外观] [匀速] [结尾] [收起]
+///   点 排版/速度/外观 → 对应面板从横排上方升起（再点一次或点收起收回四键）；匀速/结尾 执行后自动收起
+/// - 材质：通透玻璃（ultraThinMaterial + 薄黑底 0.30 + 顶部高光 + 渐变白描边），比 V0.0.045 的深黑块轻
 struct BottomControlBar: View {
     let vm: PrompterViewModel
     let camera: CameraManager
-    let onEdit: () -> Void
+    let countdownValue: Int?
+    let onRecordTap: () -> Void
     let onEnterStage: () -> Void
 
     @State private var menu: BottomMenuKind = .closed
 
     var body: some View {
         VStack(spacing: 8) {
-            if menu != .closed { menuCard }
+            if menu.isPanelOpen { panelCard }
             capsule
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: menu)
@@ -635,115 +737,148 @@ struct BottomControlBar: View {
         .onChange(of: camera.isRecording) { _, rec in
             if rec { menu = .closed } // 开录即收起菜单，不挡录制造型
         }
+        .onChange(of: countdownValue) { _, v in
+            if v != nil { menu = .closed } // 倒计时开始即收起菜单
+        }
         .onDisappear { vm.setExpandedPanelReserve(0) }
     }
 
-    // MARK: 主控胶囊
+    // MARK: 托盘（常态四键 / 录制三键 / 横排工具）
 
     private var capsule: some View {
-        HStack(spacing: 22) {
+        Group {
             if camera.isRecording {
-                // 录制态：原位形变——左＝暂停/继续，中＝停止并保存，右＝拍照
-                ControlKey(icon: camera.isPaused ? "play.fill" : "pause.fill",
-                           id: "recordPause",
-                           label: camera.isPaused ? "继续录制" : "暂停录制") {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    camera.togglePause()
-                }
-                RecordButton(isRecording: true, isPaused: camera.isPaused,
-                             onStart: {}, onStop: { camera.stopRecording() })
-                ControlKey(icon: "camera.fill", id: "recordPhoto", label: "拍照") {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    camera.capturePhoto()
-                }
+                recordingRow
+            } else if menu.showsTools {
+                toolsRow
             } else {
-                // 空闲态：回到开头 / 录制 / ⋯ 更多
-                ControlKey(icon: "arrow.counterclockwise", id: "jumpUp", label: "回到开头") {
-                    vm.jumpToTop()
-                }
-                RecordButton(isRecording: false, isPaused: false,
-                             onStart: { camera.startRecording() }, onStop: {})
-                ControlKey(icon: "ellipsis", id: "moreButton", label: "更多",
-                           highlighted: menu != .closed) {
-                    toggleMenu()
-                }
+                mainRow
             }
         }
-        .padding(.horizontal, 24)
-        .frame(height: 92)
+        .padding(.horizontal, 20)
+        .frame(height: 88)
         .background {
             ZStack {
                 Capsule().fill(.ultraThinMaterial)
-                Capsule().fill(Color.black.opacity(0.55))
+                Capsule().fill(Color.black.opacity(0.30))
+                Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.02)],
+                                              startPoint: .top, endPoint: .bottom))
             }
         }
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        .overlay(
+            Capsule().strokeBorder(
+                LinearGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.08)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 1)
+        )
         // 注意：不要给胶囊容器加 accessibilityIdentifier——SwiftUI 会把容器标识覆盖到所有子按钮上
-        // （实测子按钮 id 全变成 controlCapsule，moreButton / jumpUp / recordButton 全查不到）
+    }
+
+    /// 常态四键（统一 2 字）：复位 / 录制 / 文稿 / 更多
+    private var mainRow: some View {
+        HStack(spacing: 14) {
+            DockKey(icon: "arrow.counterclockwise", title: "复位", id: "jumpUp") {
+                vm.jumpToTop()
+            }
+            RecordButton(isRecording: false, isPaused: false,
+                         onStart: onRecordTap, onStop: {})
+            DockKey(icon: "arrow.up.left.and.arrow.down.right", title: "文稿", id: "stageButton") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onEnterStage()
+            }
+            DockKey(icon: "ellipsis", title: "更多", id: "moreButton",
+                    highlighted: menu.showsTools) {
+                toggleMenu()
+            }
+        }
+    }
+
+    /// 录制态三键：暂停/继续 · 停止（红芯形变方块）· 拍照
+    private var recordingRow: some View {
+        HStack(spacing: 14) {
+            DockKey(icon: camera.isPaused ? "play.fill" : "pause.fill",
+                    title: camera.isPaused ? "继续" : "暂停",
+                    id: "recordPause") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                camera.togglePause()
+            }
+            RecordButton(isRecording: true, isPaused: camera.isPaused,
+                         onStart: {}, onStop: { camera.stopRecording() })
+            DockKey(icon: "camera.fill", title: "拍照", id: "recordPhoto") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                camera.capturePhoto()
+            }
+        }
+    }
+
+    /// 点「更多」后的横排工具行（统一 2 字）：排版 / 速度 / 外观 / 匀速 / 结尾 / 收起
+    private var toolsRow: some View {
+        HStack(spacing: 4) {
+            DockKey(icon: "textformat.size", title: "排版", id: "menuLayout", width: 46,
+                    highlighted: menu == .layout) {
+                togglePanel(.layout)
+            }
+            DockKey(icon: "gauge.with.needle", title: "速度", id: "menuSpeed", width: 46,
+                    highlighted: menu == .speed) {
+                togglePanel(.speed)
+            }
+            DockKey(icon: "circle.lefthalf.filled", title: "外观", id: "menuAppearance", width: 46,
+                    highlighted: menu == .appearance) {
+                togglePanel(.appearance)
+            }
+            DockKey(icon: vm.isAutoScrolling ? "pause.fill" : "play.fill", title: "匀速",
+                    id: "menuAutoScroll", width: 46, highlighted: vm.isAutoScrolling) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                menu = .closed
+                vm.toggleAutoScroll()
+                vm.showToast(vm.isAutoScrolling ? "开始匀速自动滚动" : "已停止自动滚动")
+            }
+            DockKey(icon: "arrow.down.to.line", title: "结尾", id: "menuJumpEnd", width: 46) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                menu = .closed
+                vm.jumpToEnd()
+            }
+            DockKey(icon: "chevron.down", title: "收起", id: "menuCollapse", width: 46) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                menu = .closed
+            }
+        }
     }
 
     private func toggleMenu() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        menu = (menu == .closed) ? .root : .closed
+        menu = (menu == .closed) ? .tools : .closed
     }
 
-    /// 菜单展开会多出高度：通知 VM 给底部留空间，避免压到提词浮窗
+    /// 工具行里点 排版/速度/外观：再点同一项 = 收起面板（留在横排），点另一项 = 直接切换面板
+    private func togglePanel(_ kind: BottomMenuKind) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        menu = (menu == kind) ? .tools : kind
+    }
+
+    /// 面板展开会多出高度：通知 VM 给底部留空间，避免压到提词浮窗
     private func syncExpandedReserve() {
         switch menu {
-        case .closed: vm.setExpandedPanelReserve(0)
-        case .root: vm.setExpandedPanelReserve(300)       // 7 行主菜单（菜单卡 ~320pt，浮窗拖到底也不重叠）
-        case .display: vm.setExpandedPanelReserve(250)    // 返回行 + 5 行（含智能断行开关）
-        case .speed: vm.setExpandedPanelReserve(70)       // 返回行 + 1 行
-        case .appearance: vm.setExpandedPanelReserve(100) // 返回行 + 2 行
+        case .closed, .tools: vm.setExpandedPanelReserve(0)
+        case .layout: vm.setExpandedPanelReserve(230)       // 5 行：字号 / 行高 / 边距 / 对齐 / 断行
+        case .speed: vm.setExpandedPanelReserve(60)         // 1 行：档位
+        case .appearance: vm.setExpandedPanelReserve(100)   // 2 行：浓度 / 高度
         }
     }
 
-    // MARK: 「⋯ 更多」卡片
+    // MARK: 设置面板卡片（横排工具上方升起；无返回行——再点所选键或「收起」收回）
 
-    private var menuCard: some View {
+    private var panelCard: some View {
         VStack(spacing: 0) {
             switch menu {
-            case .closed:
-                EmptyView()
-            case .root:
-                MenuRow(icon: "textformat.size", title: "显示设置", id: "menuDisplay", trailingChevron: true) {
-                    menu = .display
-                }
-                MenuRow(icon: "gauge.with.needle", title: "滚动速度", id: "menuSpeed", trailingChevron: true) {
-                    menu = .speed
-                }
-                MenuRow(icon: "rectangle.portrait.topthird.inset.filled", title: "提词器外观", id: "menuAppearance",
-                        trailingChevron: true) {
-                    menu = .appearance
-                }
-                MenuRow(icon: vm.isAutoScrolling ? "pause.fill" : "play.fill",
-                        title: vm.isAutoScrolling ? "停止自动滚动" : "自动滚动（匀速）",
-                        id: "menuAutoScroll", highlighted: vm.isAutoScrolling) {
-                    menu = .closed
-                    vm.toggleAutoScroll()
-                    vm.showToast(vm.isAutoScrolling ? "开始匀速自动滚动" : "已停止自动滚动")
-                }
-                MenuRow(icon: "arrow.down.to.line", title: "跳到结尾", id: "menuJumpEnd") {
-                    menu = .closed
-                    vm.jumpToEnd()
-                }
-                MenuRow(icon: "square.and.pencil", title: "编辑稿件", id: "menuEdit") {
-                    menu = .closed
-                    onEdit()
-                }
-                MenuRow(icon: "arrow.up.left.and.arrow.down.right", title: "提词台模式", id: "menuStage") {
-                    menu = .closed
-                    onEnterStage()
-                }
-            case .display:
-                MenuBackRow(title: "显示设置") { menu = .root }
-                panelRows(.display)
+            case .layout:
+                panelRows(.layout)
             case .speed:
-                MenuBackRow(title: "滚动速度") { menu = .root }
                 panelRows(.speed)
             case .appearance:
-                MenuBackRow(title: "提词器外观") { menu = .root }
-                panelRows(.teleprompter)
+                panelRows(.appearance)
+            default:
+                EmptyView()
             }
         }
         .padding(.horizontal, 8)
@@ -752,24 +887,24 @@ struct BottomControlBar: View {
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.60))
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.45))
             }
         }
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
         .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
     }
 
-    // MARK: 展开的三组设置行（深色玻璃配色；id 与旧面板一致）
+    // MARK: 三组设置行（统一 2 字行名；子控件 id 与旧面板保持一致）
 
     @ViewBuilder
     private func panelRows(_ panel: PrompterPanelKind) -> some View {
         VStack(spacing: 4) {
             switch panel {
-            case .display:
-                settingRow(icon: "textformat.size", title: "字体大小",
+            case .layout:
+                settingRow(icon: "textformat.size", title: "字号",
                            value: "\(Int(vm.fontSize.rounded()))",
                            minusID: "fontMinus", plusID: "fontPlus",
                            onMinus: { vm.setFontSize(vm.fontSize - 1) },
@@ -786,20 +921,19 @@ struct BottomControlBar: View {
                            onPlus: { vm.setTextMargin(vm.textMargin + 0.01) })
                 alignRow
                 smartBreakRow
-            case .teleprompter:
-                settingRow(icon: "circle.lefthalf.filled", title: "不透明度",
+            case .appearance:
+                settingRow(icon: "circle.lefthalf.filled", title: "浓度",
                            value: "\(Int((vm.panelOpacity * 100).rounded()))%",
                            minusID: "opacityMinus", plusID: "opacityPlus",
                            onMinus: { vm.setPanelOpacity(vm.panelOpacity - 0.05) },
                            onPlus: { vm.setPanelOpacity(vm.panelOpacity + 0.05) })
-                settingRow(icon: "arrow.up.and.down", title: "提词器高度",
+                settingRow(icon: "arrow.up.and.down", title: "高度",
                            value: panelHeightTitle(vm.panelHeightLevel),
                            minusID: "panelHeightMinus", plusID: "panelHeightPlus",
                            minusDisabled: vm.panelHeightLevel <= 0, plusDisabled: vm.panelHeightLevel >= 2,
                            onMinus: { vm.setPanelHeightLevel(vm.panelHeightLevel - 1) },
                            onPlus: { vm.setPanelHeightLevel(vm.panelHeightLevel + 1) })
             case .speed:
-                // 返回行已写「滚动速度」，此行只写「档位」避免重复
                 settingRow(icon: "clock", title: "档位",
                            value: "\(vm.speedLevel)",
                            minusID: "speedMinus", plusID: "speedPlus",
@@ -812,14 +946,14 @@ struct BottomControlBar: View {
         .padding(.bottom, 4)
     }
 
-    /// 智能自动断行开关行（待办 2）：按标点气口换行、每行约 7–11 字；只影响显示排版，不改稿件
+    /// 断行开关行（待办 2）：按标点气口换行、每行约 7–11 字；只影响显示排版，不改稿件
     private var smartBreakRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.turn.down.left")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.7))
                 .frame(width: 18)
-            Text("智能断行")
+            Text("断行")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.9))
             Spacer(minLength: 8)
@@ -851,7 +985,7 @@ struct BottomControlBar: View {
             }
             .buttonStyle(PressableControlStyle())
             .accessibilityIdentifier("smartBreakToggle")
-            .accessibilityLabel("智能断行")
+            .accessibilityLabel("断行")
             .accessibilityValue(vm.autoLineBreak ? "开" : "关")
         }
         .frame(height: 38)

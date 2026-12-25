@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage("autoSpeed") private var autoSpeed = 78.0
     @AppStorage("mirrorH") private var mirrorH = false
     @AppStorage("mirrorV") private var mirrorV = false
+    @AppStorage("recordCountdown") private var recordCountdown = 3   // 拍摄倒计时：关闭(0) / 3 / 5 / 7 秒
 
     var body: some View {
         NavigationStack {
@@ -41,7 +42,7 @@ struct SettingsView: View {
                     Text("柔缓度越大滚动越顺滑（跟得松），越小越紧贴。")
                         .font(.caption).foregroundStyle(.secondary)
                     Toggle("智能自动断行", isOn: $autoLineBreak)
-                    Text("在逗号、句号等气口处自动换行（每行约 7–11 字）；只影响显示排版，不改稿件原文。提词页「⋯ → 显示设置」里也能开关。")
+                    Text("在逗号、句号等气口处自动换行（每行约 7–11 字）；只影响显示排版，不改稿件原文。提词页「⋯ → 排版」里也能开关。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -52,13 +53,25 @@ struct SettingsView: View {
                         Slider(value: $autoSpeed, in: 6...180, step: 6)
                         Text("\(Int(autoSpeed))").monospacedDigit().frame(width: 40)
                     }
-                    Text("当前档位 \(Int((autoSpeed / 6).rounded()))（提词页播放键旁的「滚动速度」面板可调）。")
+                    Text("当前档位 \(Int((autoSpeed / 6).rounded()))（提词页「⋯ → 速度」面板可调）。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section("镜像翻转（提词器玻璃反射用）") {
                     Toggle("水平镜像", isOn: $mirrorH)
                     Toggle("垂直镜像", isOn: $mirrorV)
+                }
+
+                Section("录制") {
+                    Picker("倒计时", selection: $recordCountdown) {
+                        Text("关闭").tag(0)
+                        Text("3 秒").tag(3)
+                        Text("5 秒").tag(5)
+                        Text("7 秒").tag(7)
+                    }
+                    .pickerStyle(.segmented)
+                    Text("按下录制键后先显示倒计时再开始录制（倒计时结束才真正开录，前几秒不进视频）；倒计时中再点一下录制键可取消。")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section("版本与更新") {

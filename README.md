@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.046**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 + 底部主控胶囊改版/文字居中留白/动态声波/地基第一批 + 智能自动断行 已完成）｜ 下一步：美颜、Phase 5 验收基建、AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.047**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 + 文字居中留白/动态声波/地基第一批 + 智能自动断行 + 底部四键玻璃托盘（复位/录制/文稿/更多）+ 横排工具行 + 拍摄倒计时 + 方框通透修复 + 稿件库重做 已完成）｜ 下一步：美颜、Phase 5 验收基建、AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -12,6 +12,8 @@
 | [`docs/qcam-对标笔记.md`](docs/qcam-对标笔记.md) | QCam 真机实测结论 + 差距表（截图在 `docs/qcam-参考截图/`） |
 | [`docs/devlog.md`](docs/devlog.md) | 实时工作记录 |
 | [`docs/待办.md`](docs/待办.md) | 用户真机反馈整理的待办（文字位置 / 自动断行 / 动态声波 / 工具条改版 / AI 与上架地基 / 美颜） |
+| [`docs/美颜-抖音采集报告.md`](docs/美颜-抖音采集报告.md) | 真机采集抖音「美颜」面板：29 项结构 / 默认值 / 滑杆 / 观感（截图在 `docs/美颜采集/抖音-截图/`） |
+| [`docs/稿件库重做.md`](docs/稿件库重做.md) | 稿件库交互重做：真机复现的问题、改法、测试（V0.0.047） |
 | [`docs/设计-底部工具条与录制键.md`](docs/设计-底部工具条与录制键.md) | 底部主控胶囊 + 录制键改版设计提案（待拍板） |
 | [`docs/地基-AI与上架.md`](docs/地基-AI与上架.md) | AI 端口 / 收费权益 / 数据模型 / 上架合规 六个月规划（待沟通） |
 | [`PRD.md`](PRD.md) | 原始需求边界 |
@@ -28,7 +30,7 @@ CueLine/            iOS App（SwiftUI，iOS 17+）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Voice/            SFSpeechRecognizer 端侧识别
   Library/ Settings/ Models/ Support/ App/
-UITests/            XCUITest（CueLineUITests / DeviceReviewUITests / QCamReviewUITests）
+UITests/            XCUITest（CueLineUITests / LibraryUITests / DeviceReviewUITests / DouyinReviewUITests / QCamReviewUITests）
 docs/               笔记、devlog、归档、QCam 参考截图
 references/         开源参考仓库（本地，不入库）
 project.yml         XcodeGen 工程定义（改后 xcodegen generate）

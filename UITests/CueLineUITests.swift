@@ -123,13 +123,13 @@ final class CueLineUITests: XCTestCase {
     /// 用户旅程 4：字号加减 → 文字尺寸变化（排版即时生效）
     func testFontButtonsChangeLayout() throws {
         waitForReady()
-        // V0.0.045：字号 −/＋ 在「⋯ 更多 → 显示设置」里
+        // V0.0.047：点「更多」→ 横排工具行 →「排版」面板 → 字号 −/＋
         let more = app.buttons["moreButton"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
         more.tap()
-        let display = app.buttons["menuDisplay"].firstMatch
-        XCTAssertTrue(display.waitForExistence(timeout: 5), "「更多」菜单里没有『显示设置』")
-        display.tap()
+        let layout = app.buttons["menuLayout"].firstMatch
+        XCTAssertTrue(layout.waitForExistence(timeout: 5), "横排工具里没有『排版』")
+        layout.tap()
         let plus = app.buttons["fontPlus"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "字号加按钮不存在")
         plus.tap(); plus.tap(); plus.tap()
@@ -138,15 +138,14 @@ final class CueLineUITests: XCTestCase {
         let minus = app.buttons["fontMinus"].firstMatch
         XCTAssertTrue(minus.exists, "字号减按钮不存在")
         minus.tap(); minus.tap(); minus.tap()
-        // 断言不崩溃且界面仍可交互：主控胶囊的「回到开头」（菜单展开时胶囊仍可点）
+        // 点「收起」回到四键常态，再点「复位」验证界面仍可交互
+        app.buttons["menuCollapse"].firstMatch.tap()
         let reset = app.buttons["jumpUp"].firstMatch
-        XCTAssertTrue(reset.exists)
+        XCTAssertTrue(reset.waitForExistence(timeout: 3), "收起工具行后应回到四键常态")
         reset.tap()
-        // 收起菜单：再点一次「更多」
-        more.tap()
     }
 
-    /// 用户旅程 5（V0.0.046）：智能自动断行开关（⋯ 更多 → 显示设置 → 智能断行）→ 行数变化 → 开回还原
+    /// 用户旅程 5（V0.0.046）：智能自动断行开关（更多 → 排版 → 断行）→ 行数变化 → 开回还原
     func testSmartLineBreakToggle() throws {
         waitForReady()
         sleep(1)
@@ -158,11 +157,11 @@ final class CueLineUITests: XCTestCase {
         let more = app.buttons["moreButton"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
         more.tap()
-        let display = app.buttons["menuDisplay"].firstMatch
-        XCTAssertTrue(display.waitForExistence(timeout: 5), "显示设置菜单项不存在")
-        display.tap()
+        let layout = app.buttons["menuLayout"].firstMatch
+        XCTAssertTrue(layout.waitForExistence(timeout: 5), "横排工具里没有『排版』")
+        layout.tap()
         let toggle = app.buttons["smartBreakToggle"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "智能断行开关不存在")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "断行开关不存在")
         toggle.tap()
         sleep(1)
         let offLines = linesCount()
@@ -174,7 +173,27 @@ final class CueLineUITests: XCTestCase {
         let onAgain = linesCount()
         print("[UITEST] 重新开启 行数=\(String(describing: onAgain))")
         XCTAssertEqual(onAgain, onLines, "重新开启智能断行后行数应还原")
-        app.buttons["menuBack"].firstMatch.tap()
-        more.tap()
+        app.buttons["menuCollapse"].firstMatch.tap() // 收起工具行，回到四键常态
+        XCTAssertTrue(more.waitForExistence(timeout: 3), "收起后应回到四键常态")
+    }
+
+    /// 用户旅程 6（V0.0.047）：拍摄倒计时——点录制 → 出现倒计时浮层；再点录制键 = 取消（不会偷偷开录）
+    func testRecordCountdownCancel() throws {
+        waitForReady()
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
+        XCTAssertTrue(app.buttons["stageButton"].exists, "四键常态应有「文稿」键")
+        rec.tap()
+        let overlay = app.descendants(matching: .any).matching(identifier: "countdownOverlay").firstMatch
+        XCTAssertTrue(overlay.waitForExistence(timeout: 2), "点录制后应出现倒计时浮层")
+        print("[UITEST] 倒计时浮层 label=\(overlay.label)")
+        XCTAssertTrue(overlay.label.contains("倒计时"), "倒计时浮层应带倒计时文案")
+        XCTAssertFalse(app.buttons["recordPause"].firstMatch.exists, "倒计时期间不应已开始录制")
+        rec.tap() // 再点一次 = 取消
+        sleep(1)
+        XCTAssertFalse(overlay.exists, "取消后倒计时浮层应消失")
+        sleep(3) // 等过默认 3 秒倒计时点，确认取消后不会偷偷开录
+        XCTAssertFalse(app.buttons["recordPause"].firstMatch.exists, "取消后不应开始录制")
+        XCTAssertTrue(rec.exists, "取消后录制键仍在")
     }
 }
