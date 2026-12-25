@@ -40,8 +40,8 @@ public enum FollowMatcher {
     ///   - heard: 识别结果的拼音键数组（全量累积即可，内部只看尾部）
     ///   - nearWindow: 步骤 1 近处前看窗口（默认 12）
     ///   - nearMatch: 步骤 1 近处需连续精确匹配的字数（默认 3，插话误触发时调 4）
-    ///   - fuzzyWindow: 步骤 2 模糊匹配前看窗口（默认 40）
-    ///   - fuzzyMin: 步骤 2 模糊匹配最低相似度（默认 0.6）
+    ///   - fuzzyWindow: 步骤 2 模糊匹配前看窗口（默认 16，收紧避免跟读跑远）
+    ///   - fuzzyMin: 步骤 2 模糊匹配最低相似度（默认 0.8，收紧避免同音误跳）
     ///   - skipLen: 步骤 3 跳段需连续匹配的字数（默认 8）
     public static func follow(
         cursor: Int,
@@ -49,8 +49,8 @@ public enum FollowMatcher {
         heard: [String],
         nearWindow: Int = 12,
         nearMatch: Int = 3,
-        fuzzyWindow: Int = 40,
-        fuzzyMin: Double = 0.6,
+        fuzzyWindow: Int = 16,
+        fuzzyMin: Double = 0.8,
         skipLen: Int = 8
     ) -> Int {
         guard heard.count >= nearMatch, cursor < script.count else { return cursor }

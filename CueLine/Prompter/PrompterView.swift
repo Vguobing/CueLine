@@ -12,8 +12,6 @@ struct PrompterView: View {
     @State private var vm: PrompterViewModel?
     @State private var camera = CameraManager.shared
     @State private var editingItem: ScriptItem?     // 编辑键打开的稿件编辑器
-    @State private var sessionStart = Date()        // 朗读计时起点
-    @State private var showTimer = false            // 是否显示朗读计时
 
     var body: some View {
         Group {
@@ -37,7 +35,6 @@ struct PrompterView: View {
                 }
             }
         }
-        .onAppear { sessionStart = Date() }
         // 稿件被编辑保存后自动刷新内容
         .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
         .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
@@ -77,9 +74,9 @@ struct PrompterView: View {
 
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 10) {
-            // 左：朗读计时（从进入提词页起走秒；录制时变红）
+            // 左：录制计时（只在录制时走秒，其余显示 00:00）
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(sessionElapsed(context.date))
+                Text(recordingElapsed(context.date))
                     .font(.system(.callout, design: .monospaced).weight(.semibold))
                     .foregroundStyle(camera.isRecording ? Color.red : .secondary)
             }
@@ -104,8 +101,9 @@ struct PrompterView: View {
         .padding(.horizontal, 14)
     }
 
-    private func sessionElapsed(_ now: Date) -> String {
-        let sec = Int(now.timeIntervalSince(sessionStart))
+    private func recordingElapsed(_ now: Date) -> String {
+        guard let start = camera.recordingStartDate else { return "00:00" }
+        let sec = Int(now.timeIntervalSince(start))
         return String(format: "%02d:%02d", sec / 60, sec % 60)
     }
 
@@ -259,18 +257,9 @@ struct TeleprompterPanel: View {
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
             TeleprompterCanvas(vm: vm)
-                // 底部预留跟读开关空间（42+10），避免最后一行文字被按钮压住
+                // 底部预留跟读开关空间，避免最后一行文字被按钮压住
                 .frame(height: vm.panelSize.height - 29 - 64)
-                .clipped() // 改-5：文字绝不溢出浮窗
-                .mask(
-                    // 顶 + 底双向渐隐（对标 QCam）
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.06),
-                        .init(color: .black, location: 0.94),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                )
+                .clipped() // 文字绝不溢出浮窗（上下左右一致裁剪，无断层）
                 // 手势挂在稳定视图上（已移除每帧重建的 TimelineView，滑动不再被打断）
                 .contentShape(Rectangle())
                 .gesture(

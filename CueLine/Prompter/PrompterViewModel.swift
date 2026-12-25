@@ -138,7 +138,8 @@ final class PrompterViewModel {
         let maxX = max(0, viewportSize.width - panelSize.width)
         let maxY = max(0, viewportSize.height - panelSize.height - 40)
         panelLeadingPadding = max(0, min(maxX, base.width + translation.width))
-        panelTopPadding = max(0, min(maxY, base.height + translation.height))
+        // 顶部允许上移到 -40（覆盖状态条、贴近灵动岛摄像头）；底部留 40 给录制键
+        panelTopPadding = max(-40, min(maxY, base.height + translation.height))
     }
 
     func applyFontSize() {
