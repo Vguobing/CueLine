@@ -1,6 +1,6 @@
 <title>CueLine 改版视觉稿</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="CueLine 第三轮界面改版视觉稿：底部四键 复位 录制 排版 更多，稿件库改名文稿，全屏进更多，文稿页点行编辑 行尾提词，美颜悬浮入口，卡顿诊断与待确认排期">
+<meta name="claude:search" content="CueLine 第三轮界面改版视觉稿：底部固定栏 拍摄 文稿 设置，拍摄页上方工具栏 复位 录制 排版 更多，稿件库改名文稿，全屏进更多，文稿页点行编辑 行尾提词，美颜悬浮入口，卡顿诊断与待确认排期">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -151,12 +151,16 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
 /* ---------- 样机 1：拍摄页（截图为底） ---------- */
 .m-base{position:absolute;left:0;top:0;width:360px;height:auto;display:block;z-index:1}
 .m-mask{position:absolute;left:0;right:0;bottom:0;height:225px;z-index:5;background:linear-gradient(180deg,rgba(8,9,11,0) 0%,rgba(8,9,11,.4) 8%,rgba(8,9,11,.95) 15%,#08090b 21%,#08090b 100%)}
-.m-back{position:absolute;left:8px;top:31px;height:22px;padding:0 9px 0 4px;border-radius:999px;display:inline-flex;align-items:center;gap:1px;background:rgba(20,22,27,.66);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.04em;z-index:12;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.m-back .ic{width:12px;height:12px;stroke-width:2.4}
+.m-bar{position:absolute;left:0;right:0;bottom:0;height:84px;display:flex;align-items:flex-start;justify-content:space-around;padding:6px 10px 0;background:linear-gradient(180deg,rgba(22,24,30,.95),#07080a 76%);border-top:1px solid rgba(255,255,255,.15);z-index:22;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.m-bar::after{content:"";position:absolute;left:50%;bottom:7px;width:118px;height:4px;border-radius:2px;background:rgba(255,255,255,.42);transform:translateX(-50%)}
+.m-tab{width:74px;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:5px;color:#8b93a0;font-size:10px;font-weight:600;letter-spacing:.05em;line-height:1}
+.m-tab .ic{width:21px;height:21px}
+.m-tab.on{color:#fff}
+.m-tab .m-tab-shoot{color:var(--m-red)}
 .m-edit{position:absolute;left:11px;top:275px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#48bb87,var(--m-green-2));border:1px solid rgba(255,255,255,.42);box-shadow:0 2px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.28);color:#fff;z-index:12}
 .m-edit .ic{width:16px;height:16px;stroke-width:2.2}
 
-.m-panel{position:absolute;left:50%;bottom:102px;transform:translateX(-50%);width:300px;display:none;background:rgba(16,18,23,.86);border:1px solid var(--m-line);border-radius:20px;padding:10px 12px;z-index:18;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
+.m-panel{position:absolute;left:50%;bottom:164px;transform:translateX(-50%);width:300px;display:none;background:rgba(16,18,23,.86);border:1px solid var(--m-line);border-radius:20px;padding:10px 12px;z-index:18;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
 .m-row{display:flex;align-items:center;gap:8px;height:31px;font-size:11px;color:#eceae4}
 .m-row > span:first-child{width:34px;flex:none;color:rgba(255,255,255,.66);font-weight:600;letter-spacing:.04em}
 .m-ctl{flex:1;display:flex;align-items:center;justify-content:space-between}
@@ -178,29 +182,29 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
 .m-track u{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .m-slide b{width:22px;text-align:right;font:600 11.5px var(--latin);color:#fff}
 
-.m-beauty{position:absolute;left:12px;bottom:102px;height:30px;padding:0 11px 0 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,rgba(66,68,78,.74),rgba(22,24,30,.92));border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.05em;z-index:19;box-shadow:0 8px 18px rgba(0,0,0,.45),0 0 0 1px rgba(245,139,176,.16),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.m-beauty{position:absolute;left:14px;bottom:164px;height:30px;padding:0 11px 0 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,rgba(66,68,78,.74),rgba(22,24,30,.92));border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.05em;z-index:19;box-shadow:0 8px 18px rgba(0,0,0,.45),0 0 0 1px rgba(245,139,176,.16),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .m-beauty .ic{width:14px;height:14px;color:var(--m-pink)}
 .m-beauty:hover{border-color:rgba(245,139,176,.55)}
 
-.m-dock{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);height:72px;display:flex;align-items:center;border-radius:36px;background:linear-gradient(180deg,rgba(70,74,84,.55),rgba(22,24,30,.84));border:1px solid rgba(255,255,255,.2);box-shadow:0 14px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);z-index:20}
-.main-dock{gap:9px;padding:0 13px}
-.tools-dock{gap:2px;padding:0 9px;display:none}
+.m-dock{position:absolute;left:10px;right:10px;bottom:90px;height:66px;display:flex;align-items:center;justify-content:space-around;border-radius:26px;background:linear-gradient(180deg,rgba(70,74,84,.58),rgba(22,24,30,.86));border:1px solid rgba(255,255,255,.2);box-shadow:0 14px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);z-index:21}
+.main-dock{padding:0 2px}
+.tools-dock{padding:0 1px;display:none}
 .m-prompter[data-state="tools"] .main-dock{display:none}
 .m-prompter[data-state="tools"] .tools-dock{display:flex}
-.m-prompter[data-state="layout"] .m-beauty,.m-prompter[data-state="beauty"] .m-beauty,.m-prompter[data-state="layout"] .b4,.m-prompter[data-state="beauty"] .b4{display:none}
+.m-prompter[data-state="layout"] .m-beauty,.m-prompter[data-state="beauty"] .m-beauty,.m-prompter[data-state="layout"] .b5,.m-prompter[data-state="beauty"] .b5{display:none}
 .m-prompter[data-state="layout"] .m-layout{display:block}
 .m-prompter[data-state="beauty"] .m-beauty-panel{display:block}
-.m-key{width:48px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
-.m-key .ic{width:17px;height:17px}
+.m-key{width:56px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
+.m-key .ic{width:18px;height:18px}
 .m-key span{font-size:9.5px;font-weight:600;letter-spacing:.04em;line-height:1}
 .m-rec{width:54px;gap:2px}
 .m-rec-ring{width:45px;height:45px;border-radius:50%;border:2px solid rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center}
 .m-rec-core{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff6f61,var(--m-red-2) 75%);box-shadow:0 0 14px rgba(255,80,64,.45)}
-.m-tkey{width:39px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
-.m-tkey .ic{width:15px;height:15px}
+.m-tkey{width:46px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
+.m-tkey .ic{width:16px;height:16px}
 .m-tkey span{font-size:9px;font-weight:600;letter-spacing:.03em;line-height:1}
 .b{position:absolute;width:17px;height:17px;border-radius:50%;background:#f4f2ed;color:#111418;font:700 10px/17px var(--latin);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:30}
-.b1{left:62px;top:33px}.b2{left:48px;top:283px}.b3{left:292px;top:282px}.b4{left:79px;top:654px}.b5{right:16px;top:706px}.b6{left:16px;top:747px}
+.b1{left:100px;top:714px}.b2{right:4px;top:638px}.b3{left:48px;top:283px}.b4{left:292px;top:282px}.b5{left:79px;top:588px}
 
 /* ---------- 样机 2：文稿页（纯 HTML 绘制） ---------- */
 .m-script{background:radial-gradient(120% 56% at 50% 0%,#1b1f27 0%,#0c0d10 58%,#08090b 100%)}
@@ -215,23 +219,22 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
 .s-count{font-size:11px;font-weight:600;color:#8b93a0;letter-spacing:.04em}
 .s-add{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);display:grid;place-items:center;color:#fff}
 .s-add .ic{width:16px;height:16px}
+.s-rows{margin-top:2px}
 .s-search{margin:10px 16px 6px;height:34px;border-radius:11px;background:rgba(255,255,255,.07);display:flex;align-items:center;gap:6px;padding:0 11px;color:#8b93a0;font-size:12px}
 .s-search .ic{width:14px;height:14px;opacity:.8}
-.s-row{width:100%;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.07)!important;transition:background .15s}
+.s-row{width:100%;display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid rgba(255,255,255,.07)!important;transition:background .15s}
 .s-row:hover,.s-row:active{background:rgba(255,255,255,.05)}
-.s-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.s-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .s-txt b{font-size:14px;font-weight:700;color:#f2f0ea;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s-txt em{font-style:normal;font-size:11px;color:#8b93a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s-go{flex:none;display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 10px 0 8px;border-radius:999px;background:rgba(255,90,74,.16);border:1px solid rgba(255,90,74,.46);color:#ff9388;font-size:11px;font-weight:700;letter-spacing:.02em}
 .s-go .ic{width:9px;height:9px}
-.s-tabbar{position:absolute;left:12px;right:12px;bottom:22px;height:58px;border-radius:29px;background:linear-gradient(180deg,rgba(62,66,76,.62),rgba(22,24,30,.88));border:1px solid rgba(255,255,255,.16);display:grid;grid-template-columns:1fr 78px 1fr;align-items:center;padding:0 6px;box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-.s-tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9.5px;font-weight:600;color:#8890a0}
-.s-tab .ic{width:18px;height:18px}
+.s-tabbar{position:absolute;left:0;right:0;bottom:0;height:84px;display:flex;align-items:flex-start;justify-content:space-around;padding:6px 10px 0;background:linear-gradient(180deg,rgba(22,24,30,.95),#07080a 76%);border-top:1px solid rgba(255,255,255,.15);z-index:10;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.s-tabbar::after{content:"";position:absolute;left:50%;bottom:7px;width:118px;height:4px;border-radius:2px;background:rgba(255,255,255,.42);transform:translateX(-50%)}
+.s-tab{width:74px;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:5px;font-size:10px;font-weight:600;letter-spacing:.05em;line-height:1;color:#8b93a0;cursor:pointer}
+.s-tab .ic{width:21px;height:21px}
 .s-tab.on{color:#fff}
-.s-tabmid{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6px;font-size:9.5px;font-weight:700;color:#fff;cursor:pointer}
-.s-shoot{position:absolute;top:-17px;left:50%;transform:translateX(-50%);width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ff7c6e,var(--m-red-2) 72%);box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 8px 18px rgba(230,57,44,.5);display:flex;align-items:center;justify-content:center;color:#fff}
-.s-shoot .ic{width:20px;height:20px}
-.s-home{position:absolute;left:50%;bottom:7px;width:118px;height:4px;border-radius:2px;background:rgba(255,255,255,.4);transform:translateX(-50%)}
+.s-tab .s-shoot-ic{color:var(--m-red)}
 .s-topbar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;margin-top:2px}
 .s-title{position:absolute;left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;letter-spacing:.02em}
 .s-cancel{font-size:13px;color:#9aa2af}
@@ -390,7 +393,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <section id="summary" class="hero">
       <div class="kicker"><span class="dot"></span>CueLine · 第三轮界面改版 · 2026-12-26</div>
       <h1>先把样子摆出来，再动手</h1>
-      <p class="lede">这份视觉稿把你最新提的 4 条调整、文稿库的 3 个别扭、还有「美颜要显眼」放在一起讲清楚。中间那两台手机是可以点的：点「排版」「更多」「美颜」，或者点文稿列表里的一行，就能看到改完之后的样子。现在只是方案，产品代码一行没动。</p>
+      <p class="lede">这份视觉稿把你最新提的 4 条调整、文稿库的 3 个别扭、还有「美颜要显眼」放在一起讲清楚。中间那两台手机是可以点的：点「排版」「更多」「美颜」，或者点文稿列表里的一行，就能看到改完之后的样子。这一版按你的纠正改过底栏：整条固定铺满、「拍摄」在最左边，点它上方才出现工具栏。现在只是方案，产品代码一行没动。</p>
       <div class="meta">
         <span><i></i>底图：V0.0.047 真机截图</span>
         <span><i></i>拍摄页 4 种状态 · 文稿页 2 种状态</span>
@@ -398,9 +401,9 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
       </div>
       <div class="cards">
         <div class="card">
-          <span class="tag"><i style="background:var(--accent)"></i>底部四键</span>
-          <h3>复位 · 录制 · 排版 · 更多</h3>
-          <p>「排版」从「更多」里提到第 3 键，一步直达；「文稿」从底部下线，搬进「更多」并改叫「全屏」。</p>
+          <span class="tag"><i style="background:var(--accent)"></i>固定底栏</span>
+          <h3>拍摄 · 文稿 · 设置</h3>
+          <p>整条底栏固定在最底部、左右铺满，不再缩成中间一个胶囊。「拍摄」在最左边：点它，上方出现工具栏（复位 · 录制 · 排版 · 更多）；点「文稿」「设置」各自出对应功能。</p>
         </div>
         <div class="card">
           <span class="tag"><i style="background:var(--green)"></i>改名</span>
@@ -408,9 +411,9 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           <p>「文稿」这个名字还给文稿列表页；原来那个隐藏方框的功能改名「全屏」，放进「更多」横排第 1 格。</p>
         </div>
         <div class="card">
-          <span class="tag"><i style="background:var(--amber)"></i>拍摄页</span>
-          <h3>左上角「‹ 文稿」，整屏给画面</h3>
-          <p>拍摄页不再显示底部标签栏；想回文稿就从方框上方左上角点「‹ 文稿」，不再绕路。</p>
+          <span class="tag"><i style="background:var(--amber)"></i>工具栏</span>
+          <h3>点「拍摄」，上方出来这一栏</h3>
+          <p>复位 · 录制 · 排版 · 更多；「排版」从「更多」提到第 3 键，「更多」横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</p>
         </div>
         <div class="card">
           <span class="tag"><i style="background:var(--beauty)"></i>美颜</span>
@@ -423,19 +426,20 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <!-- 02 最新反馈梳理 -->
     <section id="feedback" class="sec">
       <div class="kicker"><span class="dot"></span>02 · 反馈梳理</div>
-      <h2>你这次说的，我拆成 8 条来落</h2>
-      <p class="sub">前 4 条是改名挪位，一句话就能落；中间 3 条是文稿库的问题，原因和修法在 06；最后 1 条是美颜的入口，放在 07。</p>
+      <h2>你这次说的，我拆成 9 条来落</h2>
+      <p class="sub">前 4 条是改名挪位，一句话就能落；中间 3 条是文稿库的问题，原因和修法在 06；第 8 条是美颜的入口（07）；最后一条是你对底栏的纠正——已改到 03 / 04 样机。</p>
       <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr><th>编号</th><th>你说的问题</th><th>我理解的意思</th><th>怎么落</th></tr></thead>
           <tbody>
-            <tr><td>1a</td><td>「稿件库」改为「文稿」</td><td>「文稿」这个名字让给文稿列表页</td><td>底部标签第 1 格、页面大标题、搜索和提示文案全部改成「文稿」 <span class="chip green">直接改</span></td></tr>
+            <tr><td>1a</td><td>「稿件库」改为「文稿」</td><td>「文稿」这个名字让给文稿列表页</td><td>底栏第 2 格、页面大标题、搜索和提示文案全部改成「文稿」 <span class="chip green">直接改</span></td></tr>
             <tr><td>1b</td><td>现有「文稿」改为「全屏」</td><td>那个键其实是隐藏方框、全屏看画面，名字叫错了</td><td>按钮文案改为「全屏」，功能一点不变 <span class="chip green">直接改</span></td></tr>
             <tr><td>1c</td><td>把「全屏」放进「更多」</td><td>它不该占着底部四键之一</td><td>「更多」横排第 1 格 = 全屏；横排变成 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起 <span class="chip green">直接改</span></td></tr>
-            <tr><td>1d</td><td>把「排版」从「更多」拿出来</td><td>「排版」比「全屏」常用得多，值得占第 3 键</td><td>底部四键 = 复位 · 录制 · 排版 · 更多；点「排版」直接弹排版面板 <span class="chip green">直接改</span></td></tr>
+            <tr><td>1d</td><td>把「排版」从「更多」拿出来</td><td>「排版」比「全屏」常用得多，值得占第 3 键</td><td>底栏上方工具栏 = 复位 · 录制 · 排版 · 更多；点「排版」直接弹排版面板 <span class="chip green">直接改</span></td></tr>
             <tr><td>2a</td><td>点进稿件库编辑非常卡，点不动；点里面任何按钮都特别卡</td><td>体感是「点一下要等」</td><td>读完代码有 3 个高度怀疑的原因，见 06；V0.0.048 第一步真机复现、修复 <span class="chip amber">查因修复</span></td></tr>
             <tr><td>2b</td><td>进去以后直接跳到录制界面</td><td>点一行 = 直接开拍，编辑入口被抢走了</td><td>点整行 = 进编辑页；行尾单独放「▶ 提词」小按钮，点它才开拍 <span class="chip amber">改交互</span></td></tr>
             <tr><td>2c</td><td>想重新编辑只能在方框的「编辑」处改，很别扭</td><td>编辑和拍摄缠在一起了</td><td>文稿页成为主要编辑入口；方框左下角的铅笔保留为快捷方式，改成 40pt 绿色圆底 <span class="chip amber">改交互</span></td></tr>
+            <tr><td>更</td><td>（纠正）底栏固定铺满、不缩在中间；最左边加「拍摄」；点「拍摄」上方出这一栏，点其他出对应功能</td><td>底栏是常驻导航栏；工具栏跟着「拍摄」出现</td><td>底栏 = 拍摄 · 文稿 · 设置，整条贴底固定；拍摄页上方出现 复位 · 录制 · 排版 · 更多（见 03 / 04 样机） <span class="chip green">已改样机</span></td></tr>
             <tr><td>美</td><td>美颜要放在相对显眼的位置</td><td>不能藏在「更多」里点好几下才看到</td><td>方框下方左侧悬浮「✦ 美颜」胶囊，点开就是美颜面板，见 07 <span class="chip pink">新入口</span></td></tr>
           </tbody>
         </table>
@@ -446,8 +450,8 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <!-- 03 拍摄页样机 -->
     <section id="prompter" class="sec">
       <div class="kicker"><span class="dot"></span>03 · 拍摄页样机</div>
-      <h2>拍摄页：四键归位，美颜露脸</h2>
-      <p class="sub">下面这台手机以 V0.0.047 真机截图为底，叠加了改版后的按钮。点上面的状态按钮，或者直接点手机里的「排版」「更多」「✦ 美颜」和「收起」。</p>
+      <h2>拍摄页：底栏固定，「拍摄」在最左</h2>
+      <p class="sub">下面这台手机以 V0.0.047 真机截图为底，叠加了改版后的样子：底栏固定铺满，「拍摄」在最左边；停在「拍摄」时，工具栏出现在底栏上方。点上面的状态按钮，或者直接点手机里的「排版」「更多」「✦ 美颜」「收起」。</p>
       <div class="statebar" role="group" aria-label="切换拍摄页状态">
         <button type="button" data-pstate="main" aria-pressed="true">常态</button>
         <button type="button" data-pstate="layout" aria-pressed="false">点「排版」</button>
@@ -461,7 +465,6 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
               <img class="m-base" src="shots/prompter.png" alt="当前拍摄页真机截图（V0.0.047），作为改版底图" width="415" height="900">
               <div class="m-mask" aria-hidden="true"></div>
 
-              <div class="m-back" aria-hidden="true"><svg class="ic"><use href="#i-chev-left"/></svg>文稿</div>
               <div class="m-edit" aria-hidden="true"><svg class="ic"><use href="#i-pencil"/></svg></div>
 
               <div class="m-panel m-layout" aria-hidden="true">
@@ -497,32 +500,36 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
                 <button class="m-tkey" type="button" data-pgo="main" aria-label="收起更多工具"><svg class="ic"><use href="#i-chev"/></svg><span>收起</span></button>
               </div>
 
+              <div class="m-bar" aria-hidden="true">
+                <span class="m-tab on"><svg class="ic m-tab-shoot"><use href="#i-video"/></svg><span>拍摄</span></span>
+                <span class="m-tab"><svg class="ic"><use href="#i-doc"/></svg><span>文稿</span></span>
+                <span class="m-tab"><svg class="ic"><use href="#i-gear"/></svg><span>设置</span></span>
+              </div>
+
               <span class="b b1" aria-hidden="true">1</span>
               <span class="b b2" aria-hidden="true">2</span>
               <span class="b b3" aria-hidden="true">3</span>
               <span class="b b4" aria-hidden="true">4</span>
               <span class="b b5" aria-hidden="true">5</span>
-              <span class="b b6" aria-hidden="true">6</span>
             </div>
           </div>
         </div>
         <ol class="legend">
-          <li><span class="num">1</span><div><strong>‹ 文稿</strong>　左上角返回键。点它回到文稿页；离开的瞬间相机、麦克风、跟读引擎全部停掉（卡顿修复的一部分）。</div></li>
-          <li><span class="num">2</span><div><strong>写文稿（绿色）</strong>　方框内左下角，40pt 圆底 + 白色铅笔，点它直接打开这篇的编辑页。位置不变，只是从白色小圆变绿、变大，和右下角同尺寸。</div></li>
-          <li><span class="num">3</span><div><strong>智能跟读（红色）</strong>　方框内右下角，保持 40pt。一左一右两个按钮像两个小轮子，不再一头大一头小。</div></li>
-          <li><span class="num">4</span><div><strong>✦ 美颜</strong>　方框下方左侧的悬浮胶囊。常态就在，录制中也在；点开就是美颜面板（总开关 + 磨皮 / 美白 / 清晰）。不用再进「更多」。</div></li>
-          <li><span class="num">5</span><div><strong>底部四键</strong>　复位 · 录制 · 排版 · 更多。第 3 键从「文稿」换成「排版」，点它直接弹排版面板；点「更多」仍是横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</div></li>
-          <li><span class="num">6</span><div><strong>拍摄页没有底部标签栏</strong>　整屏只属于画面和提词。切到「文稿」「设置」由文稿页底部那条标签栏负责（见 04）。</div></li>
+          <li><span class="num">1</span><div><strong>底部固定栏：拍摄 · 文稿 · 设置</strong>　整条固定在屏幕最底部、左右铺满，不再缩在中间成一个胶囊。<strong>「拍摄」在最左边</strong>（红色相机图标）；点「文稿」去文稿页，点「设置」去设置页。</div></li>
+          <li><span class="num">2</span><div><strong>工具栏：复位 · 录制 · 排版 · 更多</strong>　停在「拍摄」时，这一栏出现在底栏上方；切到别的页就收起。点「更多」变成横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起；点「排版」直接弹排版面板。</div></li>
+          <li><span class="num">3</span><div><strong>写文稿（绿色 40pt）</strong>　方框内左下角，和右下角红色跟读同尺寸；点它直接打开这篇的编辑页。</div></li>
+          <li><span class="num">4</span><div><strong>智能跟读（红色 40pt）</strong>　方框内右下角，保持 40pt，一左一右两个小轮子。</div></li>
+          <li><span class="num">5</span><div><strong>✦ 美颜</strong>　方框下方左侧悬浮胶囊。点开就是美颜面板（总开关 + 磨皮 / 美白 / 清晰），录制中也在。</div></li>
         </ol>
       </div>
-      <p class="specrow"><span><b>尺寸</b>：托盘高 88pt · 四键 56pt · 录制键 54pt · 两角按钮 40pt（样机按真机比例缩到 360 宽绘制）</span><span><b>颜色</b>：红 #FF5A4A = 录制 / 跟读 · 绿 #2FA36B = 写文稿 · 暖粉 #F58BB0 = 美颜</span></p>
+      <p class="specrow"><span><b>尺寸（样机）</b>：底栏高 84（含底部指示条）· 工具栏高 66、左右各留 10 · 四键 / 六格等距铺开 · 两角按钮 40pt</span><span><b>颜色</b>：红 #FF5A4A = 录制 / 跟读 / 拍摄图标 · 绿 #2FA36B = 写文稿 · 暖粉 #F58BB0 = 美颜</span></p>
     </section>
 
     <!-- 04 文稿页样机 -->
     <section id="scripts" class="sec">
       <div class="kicker"><span class="dot"></span>04 · 文稿页样机</div>
       <h2>文稿页：点一下是编辑，想开拍点「提词」</h2>
-      <p class="sub">文稿页从「一点就跳走」改成正常的文稿管理：整行点开是编辑页，行尾的小按钮才是直接开拍。点手机里的任意一行试试，再点「取消」「保存」「开始提词」或中间红色的「拍摄」。</p>
+      <p class="sub">文稿页从「一点就跳走」改成正常的文稿管理：整行点开是编辑页，行尾的小按钮才是直接开拍。点手机里的任意一行试试，再点「取消」「保存」「开始提词」或底栏最左的「拍摄」。</p>
       <div class="statebar" role="group" aria-label="切换文稿页状态">
         <button type="button" data-sstate="list" aria-pressed="true">文稿列表</button>
         <button type="button" data-sstate="edit" aria-pressed="false">编辑页</button>
@@ -561,11 +568,10 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
                   </button>
                 </div>
                 <div class="s-tabbar">
+                  <span class="s-tab" id="shootTab" role="button" tabindex="0" aria-label="拍摄"><svg class="ic s-shoot-ic"><use href="#i-video"/></svg><span>拍摄</span></span>
                   <span class="s-tab on"><svg class="ic"><use href="#i-doc"/></svg><span>文稿</span></span>
-                  <span class="s-tabmid" id="shootTab" role="button" tabindex="0" aria-label="拍摄"><span class="s-shoot"><svg class="ic"><use href="#i-video"/></svg></span><span>拍摄</span></span>
                   <span class="s-tab"><svg class="ic"><use href="#i-gear"/></svg><span>设置</span></span>
                 </div>
-                <div class="s-home"></div>
               </div>
 
               <div class="s-layer s-edit" id="scriptEdit" hidden>
@@ -594,7 +600,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           <li><span class="num">1</span><div><strong>点整行 = 编辑页</strong>　改稿、写作都在这里完成，不再一点就跳去拍摄。</div></li>
           <li><span class="num">2</span><div><strong>行尾「▶ 提词」= 直接开拍</strong>　以前整行的行为收进这个小按钮；想马上录，点它。</div></li>
           <li><span class="num">3</span><div><strong>编辑页</strong>　右上「保存」立刻写入手机；底部红色大按钮「▶ 开始提词」= 保存并直接开拍。真机实现时，键盘弹起按钮会跟着抬到键盘上方。</div></li>
-          <li><span class="num">4</span><div><strong>底部标签栏</strong>　文稿 · 红色「拍摄」· 设置。拍摄永远是中间那个最大最红的圆钮，从文稿页也能一键开拍。</div></li>
+          <li><span class="num">4</span><div><strong>底部固定栏</strong>　和拍摄页是同一条：拍摄（最左，红色图标）· 文稿（当前选中）· 设置。在文稿页点「拍摄」也能一键回到拍摄。</div></li>
           <li><span class="num">5</span><div><strong>返回不卡</strong>　离开拍摄页就停机（相机 / 麦克风 / 跟读），文稿页和编辑页从此「点哪是哪」。这就是 06 要修的。</div></li>
         </ol>
       </div>
@@ -609,8 +615,10 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
         <table class="tbl">
           <thead><tr><th>位置</th><th>现在（V0.0.047）</th><th>改成</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>底部标签第 1 格 · 页面大标题</td><td><del>稿件库</del></td><td><ins>文稿</ins></td><td>页面标题、标签、搜索占位、提示文案一起改</td></tr>
-            <tr><td>拍摄页底部第 3 键</td><td><del>文稿</del></td><td><ins>排版</ins></td><td>从「更多」横排里提上来，一步直达，点开即排版面板</td></tr>
+            <tr><td>底部固定栏（整条贴底铺满）</td><td><del>居中浮动胶囊标签栏：稿件库 · ● 提词 · 设置</del></td><td><ins>拍摄 · 文稿 · 设置</ins></td><td>左右铺满、贴底固定；「拍摄」在最左（红色相机图标）；不再用居中浮动胶囊</td></tr>
+            <tr><td>底栏第 2 格 · 页面大标题</td><td><del>稿件库</del></td><td><ins>文稿</ins></td><td>页面标题、标签、搜索占位、提示文案一起改</td></tr>
+            <tr><td>拍摄页工具栏（底栏上方）</td><td><del>居中悬浮托盘（四键）</del></td><td><ins>贴底栏上方的横向工具栏</ins></td><td>出现在固定底栏正上方，四键 / 六格等距铺开；离开「拍摄」即收起</td></tr>
+            <tr><td>工具栏第 3 键</td><td><del>文稿</del></td><td><ins>排版</ins></td><td>从「更多」横排里提上来，一步直达，点开即排版面板</td></tr>
             <tr><td>「更多」横排第 1 格</td><td><del>排版</del></td><td><ins>全屏</ins></td><td>同一个功能：隐藏提词方框、全屏看画面；只改名 + 挪位置</td></tr>
             <tr><td>「更多」横排其余 5 格</td><td>速度 · 外观 · 匀速 · 结尾 · 收起</td><td>不变</td><td>横排仍是 6 格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起</td></tr>
             <tr><td>设置页提示文案</td><td class="mono">「⋯ → 排版」</td><td>不变</td><td>排版还在，只是更快到了，文案仍然成立</td></tr>
@@ -714,10 +722,11 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <!-- 08 待确认与排期 -->
     <section id="plan" class="sec">
       <div class="kicker"><span class="dot"></span>08 · 待确认与排期</div>
-      <h2>等你拍板的 6 件事，和接下来的顺序</h2>
-      <p class="sub">每一条我都给了建议，你只要说「可以」或者「改哪条」。定完就从 V0.0.048 开工。</p>
+      <h2>已经定下的和还要确认的，以及接下来的顺序</h2>
+      <p class="sub">底栏固定栏、拍摄入口、美颜胶囊已经按你的话定下；剩下 5 件小事确认完，就从 V0.0.048 开工。</p>
       <ul class="qlist">
-        <li><span class="q">Q1</span><div><strong>底部是一行四键，还是另外加一个「拍摄」大入口？</strong><span>上一轮你提过两种想法。<b>建议</b>：保留一行四键；「拍摄」入口交给文稿页标签栏中间的红钮，拍摄页里不再叠一条标签栏，整屏留给画面。</span></div></li>
+        <li><span class="q">已定</span><div><strong>底部固定栏：拍摄 · 文稿 · 设置（「拍摄」在最左，贴底铺满）；拍摄页底栏上方出现工具栏（复位 · 录制 · 排版 · 更多）</strong><span>按你这一轮的纠正定的，03 / 04 样机已经是这个样子。</span></div></li>
+        <li><span class="q">已定</span><div><strong>美颜入口 = 方框下方左侧悬浮「✦ 美颜」胶囊；绿色 40pt 编辑键、改名挪位等按上一轮建议</strong><span>你说「没有问题、挺 OK 的」，按这个来。</span></div></li>
         <li><span class="q">Q2</span><div><strong>界面比例「再缩小一点点」怎么落？</strong><span><b>建议</b>：提词方框默认高度从「大」降到「中」，四边留白多一点；字号默认不变（33）。</span></div></li>
         <li><span class="q">Q3</span><div><strong>绿色编辑键：40pt 圆底 + 白色铅笔，绿色 #2FA36B，和红色跟读同尺寸。</strong><span>位置不动，只在方框内左下角；从 34pt 白色小圆改成 40pt 绿色圆。可以吗？</span></div></li>
         <li><span class="q">Q4</span><div><strong>跟读关闭后的颜色？</strong><span><b>建议</b>：改成灰白，表示「没开」；不再是暗下去的红。</span></div></li>
@@ -731,7 +740,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           <div class="ver">V0.0.048<small>建议先做</small></div>
           <div>
             <h4>界面改版 + 文稿页重做 + 卡顿修复</h4>
-            <p>改名挪位（文稿 / 全屏 / 排版）；拍摄页左上角「‹ 文稿」+ 隐藏标签栏；绿色 40pt 编辑键、跟读同尺寸；文稿页点行=编辑、行尾「▶ 提词」、编辑页「开始提词」；离开拍摄页停机 + 开拍异步准备；比例和默认档位微调；真机全链路验收。</p>
+            <p>固定底栏 = 拍摄 · 文稿 · 设置（贴底铺满、拍摄最左）；停在「拍摄」时底栏上方出现工具栏 = 复位 · 录制 · 排版 · 更多（更多横排 = 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起）；改名挪位；绿色 40pt 编辑键、跟读同尺寸；文稿页点行=编辑、行尾「▶ 提词」、编辑页「开始提词」；离开拍摄页停机 + 开拍异步准备；比例和默认档位微调；真机全链路验收。</p>
           </div>
         </div>
         <div class="step">
@@ -760,7 +769,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     </section>
 
     <footer class="foot">
-      CueLine 第三轮界面改版 · 视觉版 v1 · 2026-12-26 · 拍摄页样机以 V0.0.047 真机截图为底、HTML 叠加绘制；文稿页为纯 HTML 示意 · 最终界面以真机实现为准。
+      CueLine 第三轮界面改版 · 视觉版 v2 · 2026-12-26 · 拍摄页样机以 V0.0.047 真机截图为底、HTML 叠加绘制；文稿页为纯 HTML 示意 · 最终界面以真机实现为准。
     </footer>
 
   </div>
