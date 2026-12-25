@@ -60,14 +60,14 @@ final class CameraManager: NSObject {
     func startRecording() {
         guard !isRecording else { return }
         if movieOutput.isRecording { return }
-        // 录制带声音的前提：音频会话必须处于激活状态
-        AudioSessionCoordinator.shared.claimCapture()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("CueLine_\(Int(Date().timeIntervalSince1970)).mov")
         guard session.isRunning else {
             statusText = "录制失败：相机尚未就绪，请稍后再试"
             return
         }
+        // 录制带声音的前提：音频会话必须处于激活状态（确认可录制后再 claim，避免失败时引用计数泄漏）
+        AudioSessionCoordinator.shared.claimCapture()
         movieOutput.startRecording(to: url, recordingDelegate: self)
         isRecording = true
         isPaused = false
@@ -170,7 +170,7 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
                     return
                 }
                 PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest.creationRequestForAsset(from: UIImage(data: data)!)
+                    PHAssetChangeRequest.creationRequestForAsset(from: image)
                 } completionHandler: { ok, error in
                     Task { @MainActor in
                         if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }

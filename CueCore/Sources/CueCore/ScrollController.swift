@@ -102,6 +102,8 @@ public final class ScrollController {
         maxVelocity: CGFloat = 200,
         minVelocity: CGFloat = 0
     ) {
+        // 用户手指按住期间：手指拥有 offset，控制器绝不动它（否则每帧覆盖回目标，拖动/按钮全部失效）
+        guard !isHeldByUser else { lastTick = nil; return }
         let clampedTarget = min(max(0, target), maxOffset)
         let distance = clampedTarget - offset
 

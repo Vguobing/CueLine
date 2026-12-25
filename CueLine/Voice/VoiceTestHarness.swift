@@ -15,6 +15,11 @@ enum VoiceTestHarness {
         ProcessInfo.processInfo.arguments.contains("-voiceTestAuto")
     }
 
+    /// UI 测试模式：跳过相机预览与权限请求（模拟器无摄像头，权限弹窗会堵死 UI 自动化）
+    static var isUITestMode: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTestMode")
+    }
+
     /// 启动参数 -fontSize N：验证排版用（如 -fontSize 44 测大字溢出）
     static var preferredFontSize: CGFloat? {
         let args = ProcessInfo.processInfo.arguments
@@ -37,17 +42,21 @@ enum VoiceTestHarness {
         vm.startVoice()
     }
 
-    static func autoRecordIfNeeded(_ camera: CameraManager) {
+    static func autoRecordIfNeeded(_ camera: CameraManager, vm: PrompterViewModel? = nil) {
         guard isRecordTest else { return }
         // 只在验证会话里触发一次
         guard ProcessInfo.processInfo.arguments.contains("-voiceTestAuto") else { return }
         Task {
             try? await Task.sleep(for: .seconds(3))
-            print("[CueLine-VERIFY] 自动录制开始")
+            let cursorAtStart = vm?.engine.cursor ?? -1
+            print("[CueLine-VERIFY] 自动录制开始（游标起点 \(cursorAtStart)）")
             camera.startRecording()
             try? await Task.sleep(for: .seconds(12))
+            let cursorAtEnd = vm?.engine.cursor ?? -1
             camera.stopRecording()
-            print("[CueLine-VERIFY] 自动录制停止")
+            // 共存断言：录制期间游标推进 ≥1 = 录制与识别共享麦克风 OK
+            let coexistOK = cursorAtEnd > cursorAtStart
+            print("[CueLine-VERIFY] 共存断言: 游标 \(cursorAtStart)→\(cursorAtEnd) \(coexistOK ? "✅ 录制与识别共存 OK" : "❌ 录制期间游标停住（排查 AudioSessionCoordinator / 相机会话抢麦克风）")")
         }
     }
 

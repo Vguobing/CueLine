@@ -57,46 +57,39 @@ struct LibraryView: View {
     private var scriptList: some View {
         List {
             ForEach(filtered) { item in
-                NavigationLink(value: item.id) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title).font(.headline)
-                            Text(item.content.prefix(40).replacingOccurrences(of: "\n", with: " ") + (item.content.count > 40 ? "…" : ""))
-                                .font(.caption).foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        // 明确的「使用脚本」入口：一键设为当前提词稿并切到提词页
-                        Button {
-                            lastScriptID = item.id.uuidString
-                            NotificationCenter.default.post(name: .cuelineSwitchToPrompter, object: nil)
-                        } label: {
-                            Label("使用脚本", systemImage: "play.rectangle")
-                                .labelStyle(.iconOnly)
+                HStack(spacing: 0) {
+                    // 行主体 = 「使用脚本」：一键设为当前提词稿并切到提词页
+                    Button {
+                        lastScriptID = item.id.uuidString
+                        NotificationCenter.default.post(name: .cuelineSwitchToPrompter, object: nil)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).font(.headline).foregroundStyle(.primary)
+                                Text(item.content.prefix(40).replacingOccurrences(of: "\n", with: " ") + (item.content.count > 40 ? "…" : ""))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "play.rectangle")
                                 .font(.body)
                                 .foregroundStyle(.green)
-                                .frame(width: 40, height: 44)
                         }
-                        .buttonStyle(.borderless)
-                        // 可见的编辑按钮（编辑不再藏在左滑手势里）
-                        Button {
-                            editingItem = item
-                        } label: {
-                            Label("编辑", systemImage: "square.and.pencil")
-                                .labelStyle(.iconOnly)
-                                .font(.body)
-                                .foregroundStyle(.blue)
-                                .frame(width: 40, height: 44)
-                        }
-                        .buttonStyle(.borderless)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
-                }
-                .navigationDestination(for: UUID.self) { id in
-                    if let item = scripts.first(where: { $0.id == id }) {
-                        PrompterView(item: item)
-                            .onAppear { lastScriptID = item.id.uuidString }
+                    .buttonStyle(.plain)
+                    // 可见的编辑按钮（编辑不再藏在左滑手势里）
+                    Button {
+                        editingItem = item
+                    } label: {
+                        Label("编辑", systemImage: "square.and.pencil")
+                            .labelStyle(.iconOnly)
+                            .font(.body)
+                            .foregroundStyle(.blue)
+                            .frame(width: 40, height: 44)
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("edit_\(item.title)")
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) { delete(item) } label: { Label("删除", systemImage: "trash") }

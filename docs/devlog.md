@@ -36,13 +36,50 @@
 - UI 修补：删顶部红点、删胶囊重复播放键、诊断改悬浮层、跟读开关入框右下角、防溢出、音量动画
 - App 内「版本与更新」页；GitHub 公开仓库建立；本 devlog 建立
 
+## 2026-12-25 晚间（V0.0.019 → V0.0.028）
+
+### 核心结论（踩坑复盘）
+- 「跟读不动」的真凶是**音频会话 `mode: .measurement`**：它会关闭 iOS 的 AGC/语音处理，麦克风电平只有 0.05~0.08，SFSpeechRecognizer 认不出中文。改成 `.videoRecording`（对齐 open-prompter 的 AudioSessionCoordinator）后真机回灌游标 0→104、音量条满格。**不是模型缺失，不是算法问题。**
+- 第二真凶是**全文对齐 `consumeFull`**：SpeechAnalyzer 的 volatile 大改写迫使早期走全文 DP 对齐，「如果」「大家」这类常见词会把游标一口气弹到稿子中后段然后卡死。架构已切到 `SFSpeechRecognizer` + `consume()` 窄窗口增量对齐（QCam 同款已知稿约束方案）。
+
+### 本轮审查修复（V0.0.028）
+- P0：Release 构建失败（`VoiceTestHarness` 被 `#if DEBUG` 包裹，但 `PrompterViewModel` 两处无保护引用）→ 补 `#if DEBUG`，Release 产物验证通过
+- P0：「8 秒单调保持期」实际无效（`holdUntil` 只在死代码 `consumeFull` 里读，`consume()` 路径不读）→ 在 `consume()` 重锚定前加 holdUntil 检查，TDD-8 覆盖
+- P0：`jumpToEnd` 传空串导致历史重灌 → 与 `jumpToTop` 一致传 `lastCumulative`
+- P1：删死代码 `stateBadge` / `ensureReady`；`startRecording` 的 `claimCapture` 移到 `isRunning` 检查后（防引用计数泄漏）；`photoOutput` 冗余强解包改为复用 `image`
+
+## 2026-12-26（V0.0.029 → V0.0.032）
+
+### 方法论转折（最关键的一课）
+- 之前 28 版都在「改代码 → 跑单测 → 看日志数字 → 宣布修好」，**从没亲眼看画面、亲手滑一滑**。用户实测永远是「死的」，我却以为修好了。
+- 转折点：用**截图亲眼看 + XCUITest 模拟人手操作**，一眼定位了「滑动失灵」——手势挂在每 16ms 重建的 `TimelineView` 上，被 content 重建打断。
+- **铁律升级**：验证必须到「画面层」（截图肉眼确认文字真的滚了），不能只看 offset 数字。
+
+### V0.0.029（另一 agent）
+- 浮窗加实底（0.85）+ 白描边（治「黑底黑框看不见」观感）；恢复二维拖动；设置页版本号动态化（移除硬编码「V0.0.023」）。
+
+### V0.0.030（手动滑动真正生效）
+- **根因**：`ScrollController` 非 @Observable，offset 变化不触发重绘，只能靠 `TimelineView(.periodic)` 每 16ms 轮询重建——而重建又打断拖动手势。
+- **修法**：改 `Timer`（60fps）+ 响应式 `scrollOffset` 桥接，手势挂稳定视图。截屏验证：滑动前「滚动」，滑动后「已找回位置」，文字真的滚了。
+- 保留手打换行：`LineBreaker` 遇原文 `\n` 强制换行。
+
+### V0.0.031（倒回 + 浮窗定位）
+- 滑动「倒回」：去掉 dragEnded 的 24pt 阈值（轻滑被跟读拉回）+ 松手精确 seek 对齐。
+- 浮窗上移靠近摄像头：Toast 改悬浮（去掉固定 36pt 占位行）。
+
+### V0.0.032（跟读对齐换引擎）
+- **弃用 `FollowEngine.consume`（约 500 行 DP 对齐 + pending 缓冲 + 快照回退 + 滞回门槛）**，改用极简 `FollowMatcher`（拼音键 + 局部匹配 + 单调前进 + 跳段）。行为简单可预测，解决「跟读笨笨的」。
+- `FollowMatcher` 在 `CueCore/FollowMatcher.swift`，5 条行为测试全过。`PrompterViewModel.handleCumulative` 改用 `FollowMatcher.follow` + `engine.setCursor`。
+- 保留 `FollowEngine` 供手动跳转（takeover）与诊断面板用。
+
 ## 待办（优先级序）
 
-1. **真机跟读诊断**：用户报告「文字一直没跟」与回灌验证矛盾——需用户读稿 60 秒 + 实时日志定位真实麦克风路径（疑似相机/音频会话冲突）
-2. 引擎预热期游标迟滞（5~10 秒后突发追赶）打磨
-3. 来电/切后台中断恢复（PRD F-03 要求）
-4. docx/pdf 导入、分段跳转 UI、跟读会话日志、首次启动引导页
-5. 精度打磨：用用户真实稿件标定 TuningParams 预设
+1. **用户真机复测 V0.0.032**：念稿跟读 + 加词等待 + 跳段找回 + 滑动
+2. **「使用脚本」按钮 bug（未修）**：`LibraryView` 里该按钮塞在 `NavigationLink` 内，点击被 NavigationLink 抢走，切到提词页的动作没触发——用户「点了没反应」的疑点之一
+3. 另一 agent 真机审查曾停在稿件库页误判「按钮不可交互」——需在真机复测时确认进提词页路径
+4. 引擎预热期游标迟滞打磨
+5. 来电/切后台中断恢复（PRD F-03）
+6. docx/pdf 导入、分段跳转 UI、跟读会话日志、首次启动引导页
 
 ## 已知坑（给后来者）
 

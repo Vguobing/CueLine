@@ -34,7 +34,8 @@ final class AppLayerContractTests: XCTestCase {
                       "启动期 UI 必须显示准备中状态，不能假显示已开启")
         XCTAssertFalse(vm.contains("consumeFull"),
                        "严禁使用全文对齐 consumeFull（会把常见词弹到稿子中后段并卡死）")
-        XCTAssertTrue(vm.contains("engine.consume("), "必须走窄窗口增量对齐 consume()")
+        XCTAssertTrue(vm.contains("FollowMatcher.follow"),
+                      "必须走极简 FollowMatcher 对齐（替换复杂 consume()）")
     }
 
     /// TDD-A3：模型下载进度不得再除以 totalUnitCount

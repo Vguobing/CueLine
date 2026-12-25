@@ -22,6 +22,15 @@ final class PrompterViewModel {
     private(set) var scroller = ScrollController()
     private var backend: SpeechBackend?
     private var lastCumulative = ""
+    /// 响应式滚动偏移：ScrollController 非 @Observable，其 offset 变化不触发重绘，
+    /// 这里桥接一份可观察的镜像，视图绑定它（替代 TimelineView 每帧轮询重建）。
+    var scrollOffset: CGFloat = 0
+    /// 滚动驱动定时器：替代 TimelineView(.periodic)（其每 16ms 重建 content 会打断拖动手势）
+    private var tickTimer: Timer?
+    /// 稿子拼音键数组（FollowMatcher 对齐用，init/reload 时算一次）
+    private var scriptKeys: [String] = []
+    /// 手动跳转后的保持期：期间跟读不推进（防止「回到开头」被声源立即拉回）
+    private var holdUntil: Date?
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -42,8 +51,14 @@ final class PrompterViewModel {
     func showToast(_ text: String) {
         toast = text
         toastTask?.cancel()
+        #if DEBUG
+        // UI 测试模式延长存活时长，便于自动化断言
+        let lifetime: Duration = VoiceTestHarness.isUITestMode ? .seconds(10) : .seconds(1.6)
+        #else
+        let lifetime: Duration = .seconds(1.6)
+        #endif
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: lifetime)
             if !Task.isCancelled { toast = "" }
         }
     }
@@ -66,12 +81,14 @@ final class PrompterViewModel {
     // MARK: 布局缓存
     private(set) var breakResult: LineBreaker.Result?
     private(set) var viewportSize: CGSize = .zero
-    var lineHeight: CGFloat { fontSize * 1.5 }
+    var lineHeight: CGFloat { fontSize * 1.75 } // 行距加宽（对标 QCam 宽松排版）
 
     // MARK: 浮窗（QCam 式）
     var panelSize: CGSize = CGSize(width: 340, height: 280)
-    var panelCenter: CGPoint = CGPoint(x: 200, y: 300)
-    var panelDragBase: CGPoint?
+    /// 浮窗二维定位（原生 padding：上 + 左，拖把手调节，无障碍框=视觉框）
+    var panelTopPadding: CGFloat = 24
+    var panelLeadingPadding: CGFloat = 24
+    var panelDragBase: CGSize?
     var panelPlaced = false
 
     private(set) var diagnostics: DiagnosticsSnapshot?
@@ -80,6 +97,7 @@ final class PrompterViewModel {
         self.script = script
         self.scriptIndex = ScriptIndex(rawText: script.content)
         self.engine = FollowEngine(script: script.content, params: TuningParams.preset(named: preset))
+        self.scriptKeys = FollowMatcher.keys(script.content)
     }
 
     // MARK: - 布局
@@ -91,14 +109,16 @@ final class PrompterViewModel {
             print("[CueLine] 布局尺寸变化: \(viewportSize) → \(size)")
         }
         viewportSize = size
-        // QCam 规格：浮窗约占屏宽 86%、屏高 42%
-        panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
+        // QCam 规格：浮窗屏幕上部居中、近全宽（只上下移动，无需左右，放宽）、高约 40%
+        panelSize = CGSize(width: min(size.width * 0.98, 560), height: min(size.height * 0.40, 380))
         if !panelPlaced {
-            panelCenter = CGPoint(x: size.width / 2, y: size.height * 0.30)
+            panelTopPadding = 0 // 靠顶部（紧贴状态条下方、灵动岛正下方）
+            panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
             panelPlaced = true
         }
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -107,23 +127,26 @@ final class PrompterViewModel {
         fontSize = max(18, min(44, size))
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
-    /// 拖把手移动浮窗（浮窗组 = 录制簇 + 提词框 + 工具胶囊）
+    /// 拖把手移动浮窗（只上下移动，左右固定居中）
     func movePanel(by translation: CGSize) {
-        if panelDragBase == nil { panelDragBase = panelCenter }
+        if panelDragBase == nil {
+            panelDragBase = CGSize(width: panelLeadingPadding, height: panelTopPadding)
+        }
         guard let base = panelDragBase else { return }
-        let groupHalfHeight = panelSize.height / 2 + 100
-        let x = max(panelSize.width / 2 + 8, min(viewportSize.width - panelSize.width / 2 - 8, base.x + translation.width))
-        let y = max(groupHalfHeight + 52, min(viewportSize.height - groupHalfHeight - 8, base.y + translation.height))
-        panelCenter = CGPoint(x: x, y: y)
+        let maxY = max(0, viewportSize.height - panelSize.height - 40)
+        // 只上下移动；左右固定居中（panelLeadingPadding 不变）
+        panelTopPadding = max(0, min(maxY, base.height + translation.height))
     }
 
     func applyFontSize() {
         guard viewportSize != .zero else { return }
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -137,26 +160,52 @@ final class PrompterViewModel {
         engine.params = TuningParams.preset(named: preset)
     }
 
-    var contentHeight: CGFloat {
-        CGFloat(breakResult?.lines.count ?? 1) * lineHeight + 24
-    }
-
     func maxOffset() -> CGFloat {
-        max(0, contentHeight - panelSize.height + 40)
+        // 标准滚动：文字总高减可见高，能滚到「最后一行在框底」（看到结尾）
+        guard let br = breakResult, !br.lines.isEmpty else { return 0 }
+        let visibleHeight = panelSize.height - 16 - 8
+        return max(0, CGFloat(br.lines.count) * lineHeight - visibleHeight)
     }
 
-    /// 当前阅读行在浮窗内的锚点位置（全 App 唯一口径）
-    func readLineOffset() -> CGFloat { panelSize.height / 2 }
+    /// 当前阅读行在浮窗内的锚点位置（框中间偏上，眼神不上下扫；全 App 唯一口径）
+    func readLineOffset() -> CGFloat { panelSize.height * 0.4 }
 
-    /// 游标 → 滚动目标：让当前阅读行停在浮窗竖直居中处
+    /// 游标 → 滚动目标：让当前阅读行顶部停在 readLineOffset 锚点（开头时 clamp 0，第一行贴顶）
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
         let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readLineOffset())
+        return max(0, CGFloat(line) * lineHeight - readLineOffset())
     }
 
-    // MARK: - 每帧驱动（TimelineView 调用）
+    // MARK: - 每帧驱动（Timer 调用，替代 TimelineView）
+
+    /// 启动滚动驱动定时器（60fps）。替代 TimelineView(.periodic)：
+    /// TimelineView 每 16ms 重建 content 会打断拖动手势（滑动失灵的根因）。
+    func startTicking() {
+        guard tickTimer == nil else { return }
+        // 30fps 足够平滑；Timer 在 RunLoop.main，闭包即主线程，直接同步 tick，
+        // 不再每帧创建 Task（Task 累积会拖垮主线程导致卡死）
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.tick(now: Date())
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        tickTimer = timer
+    }
+
+    func stopTicking() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+    }
+
+    /// 把 ScrollController 的 offset 桥接为可观察的 scrollOffset（驱动视图重绘）
+    private func syncScrollOffset() {
+        if scrollOffset != scroller.offset {
+            scrollOffset = scroller.offset
+        }
+    }
 
     func tick(now: Date) {
         guard breakResult != nil, viewportSize != .zero else { return }
@@ -180,11 +229,12 @@ final class PrompterViewModel {
             break
         }
         syncStateForUI()
+        syncScrollOffset()
 
         // 端到端验证日志：每秒一帧「游标 + 滚动偏移」，断言两者都在推进
         if now.timeIntervalSince(lastVerifyLog) >= 1 {
             lastVerifyLog = now
-            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) state=\(state.rawValue) running=\(isRunning) level=\(String(format: "%.2f", micLevel))")
+            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) readLine=\(Int(readLineOffset())) panelH=\(Int(panelSize.height)) lh=\(Int(lineHeight)) state=\(state.rawValue) running=\(isRunning)")
         }
     }
 
@@ -204,8 +254,8 @@ final class PrompterViewModel {
 
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let readY = readLineOffset()
-        let line = Int((scroller.offset + readY) / lineHeight)
+        // 锚点行 = 滚动偏移 + 锚点位置 对应的行号
+        let line = Int((scroller.offset + readLineOffset()) / lineHeight)
         let clampedLine = max(0, min(line, br.lines.count - 1))
         let firstToken = br.lines[clampedLine].first ?? 0
         if firstToken > engine.cursor {
@@ -224,6 +274,15 @@ final class PrompterViewModel {
     func startVoice() {
         // 同步幂等：异步权限流程期间重复调用直接忽略（防多实例/多引擎）
         guard !isEngineActive, !isStartingVoice else { return }
+        #if DEBUG
+        // UI 测试模式：模拟启动（跳过权限与音频后端，专注验证 UI 机制）
+        if VoiceTestHarness.isUITestMode {
+            isEngineActive = true
+            isRunning = true
+            userWantsVoice = true
+            return
+        }
+        #endif
         userWantsVoice = true
         isStartingVoice = true
         statusMessage = ""
@@ -380,7 +439,17 @@ final class PrompterViewModel {
     /// 识别累积串 → 引擎窄窗口增量对齐（禁止全文搜索）
     private func handleCumulative(_ text: String) {
         lastCumulative = text
-        engine.consume(cumulative: text, at: Date())
+        // 手动跳转保持期内：跟读不推进，等用户读到跳转位置附近
+        if let hold = holdUntil, Date() < hold {
+            return
+        }
+        // 极简 FollowMatcher 对齐（替换复杂 FollowEngine.consume）：行为简单可预测，
+        // 插话「原地等待」是隐式的（对不上就不推进）
+        let heard = FollowMatcher.keys(text)
+        let newCursor = FollowMatcher.follow(cursor: engine.cursor, script: scriptKeys, heard: heard)
+        if newCursor != engine.cursor {
+            engine.setCursor(newCursor)
+        }
         // 节流：每 0.6s 最多一条，避免刷屏
         let now = Date()
         if now.timeIntervalSince(lastRecognitionLog) >= 0.6 {
@@ -430,18 +499,20 @@ final class PrompterViewModel {
         dragMagnitude = max(dragMagnitude, abs(translation.height))
         scroller.beginUserHold()
         scroller.seek(to: dragBaseOffset - translation.height, maxOffset: maxOffset())
+        syncScrollOffset()
     }
 
     func dragEnded() {
         scroller.endUserHold()
         lastTickDate = nil
-        // 防误触：拖动距离太小（轻点/手抖）不算「换位置」
-        guard dragMagnitude >= 24 else { return }
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        // 松手后语音追踪从新位置续接（PRD F-05）
+        // 松手后语音追踪从滑动位置续接（DragGesture.minimumDistance 已过滤轻点，不再设 24pt 阈值——否则轻滑会被跟读拉回「倒回」）
         let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
+        // 精确对齐：把 offset 钉到 cursor 的目标位置，避免松手后 tick 再拉一下（倒回/前跳半行的元凶）
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         state = .following
     }
 
@@ -451,6 +522,7 @@ final class PrompterViewModel {
         let startToken = paragraphs[index].lowerBound
         engine.takeover(cursor: startToken, currentCumulative: lastCumulative)
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -463,6 +535,7 @@ final class PrompterViewModel {
         let token = br.lines[newLine].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -471,6 +544,8 @@ final class PrompterViewModel {
         // 传当前累积转写（而非空串）：否则下一句语音会把全部历史内容重灌成新增量，游标乱跳
         engine.takeover(cursor: 0, currentCumulative: lastCumulative)
         scroller.seek(to: 0, maxOffset: maxOffset())
+        syncScrollOffset()
+        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
         lastTickDate = nil
         showToast("已回到开头")
     }
@@ -479,8 +554,11 @@ final class PrompterViewModel {
     func jumpToEnd() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
         let lastToken = max(0, scriptIndex.tokens.count - 1)
-        engine.takeover(cursor: lastToken, currentCumulative: "")
+        // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
+        engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
         scroller.seek(to: maxOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
+        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
         lastTickDate = nil
         showToast("已跳到末尾（共 \(br.lines.count) 行）")
     }
@@ -493,6 +571,7 @@ final class PrompterViewModel {
     func reloadScript() {
         scriptIndex = ScriptIndex(rawText: script.content)
         engine = FollowEngine(script: script.content, params: engine.params)
+        scriptKeys = FollowMatcher.keys(script.content)
         breakResult = nil
         reset()
         if viewportSize != .zero {

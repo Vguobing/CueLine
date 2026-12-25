@@ -2,6 +2,10 @@ import SwiftUI
 
 /// 设置页：跟读引擎参数（四级预设）、显示排版、关于与隐私（PRD 3.1）
 struct SettingsView: View {
+    /// 当前版本号（从构建配置注入的 Info.plist 读取）
+    private var MARKETING_VERSION: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    }
     @AppStorage("followPreset") private var followPreset = "均衡"
     @AppStorage("fontSize") private var fontSize = 26.0
     @AppStorage("readLineFraction") private var readLineFraction = 0.40
@@ -53,7 +57,13 @@ struct SettingsView: View {
                 }
 
                 Section("版本与更新") {
-                    DisclosureGroup("更新记录（当前 V0.0.023）") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("当前版本 V\(MARKETING_VERSION)")
+                            .font(.title3.bold())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                    DisclosureGroup("历史更新记录") {
                         ForEach(UpdateLog.entries) { entry in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {

@@ -166,4 +166,39 @@ final class TDDContractTests: XCTestCase {
         XCTAssertLessThanOrEqual(engine.cursor, 12,
                                  "手动接管后单调门槛应恢复严格，不能被残留的 stuckUpdates 放开")
     }
+
+    /// TDD-8：手动跳转后的 8 秒保持期内，重锚定必须被阻止（P0-2 修复验证）
+    func testTDD8_ManualJumpHoldBlocksReanchorThenReleases() {
+        let engine = FollowEngine(script: script, params: .balanced)
+        let idx = ScriptIndex(rawText: script)
+        let joined = idx.tokens.map { $0.raw }.joined()
+        let endPos = joined.range(of: "感谢收看")!.lowerBound
+        let endIndex = joined.distance(from: joined.startIndex, to: endPos)
+
+        let t0 = Date()
+        engine.takeover(cursor: 20, currentCumulative: "")
+        let held = engine.cursor
+
+        // 保持期内（跳转后 3 秒起读最后一句，远在 8 秒保持期之内）
+        var cumulative = ""
+        var t = t0.addingTimeInterval(3)
+        for ch in Array("感谢收看，我们下期再见") {
+            cumulative.append(ch)
+            t = t.addingTimeInterval(0.4)
+            engine.consume(cumulative: cumulative, at: t)
+        }
+        XCTAssertEqual(engine.cursor, held, "跳转保持期（8s）内重锚定应被阻止，游标不得被拉到最后一句")
+
+        // 保持期过后：重新跳转后读最后一句，应能重锚定
+        engine.takeover(cursor: 20, currentCumulative: "")
+        cumulative = ""
+        t = t0.addingTimeInterval(20)
+        for ch in Array("感谢收看，我们下期再见") {
+            cumulative.append(ch)
+            t = t.addingTimeInterval(0.4)
+            engine.consume(cumulative: cumulative, at: t)
+        }
+        XCTAssertGreaterThan(engine.cursor, held, "保持期过后应能重锚定到实际朗读位置（最后一句）")
+        XCTAssertGreaterThanOrEqual(engine.cursor, endIndex - 3, "重锚定应落到最后一句附近")
+    }
 }

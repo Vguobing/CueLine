@@ -26,12 +26,12 @@ struct CameraPreviewView: View {
         .onAppear { checkPermission() }
     }
 
-    /// 初始化相机（外部触发录制前必须调用）
-    func ensureReady() {
-        checkPermission()
-    }
-
     private func checkPermission() {
+        // UI 测试模式：跳过相机（权限弹窗会堵死 UI 自动化）
+        if ProcessInfo.processInfo.arguments.contains("-uiTestMode") {
+            permissionGranted = false
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             permissionGranted = true
