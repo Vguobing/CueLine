@@ -15,6 +15,19 @@ enum VoiceTestHarness {
         ProcessInfo.processInfo.arguments.contains("-voiceTestAuto")
     }
 
+    /// 启动参数 -fontSize N：验证排版用（如 -fontSize 44 测大字溢出）
+    static var preferredFontSize: CGFloat? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-fontSize"), i + 1 < args.count,
+              let v = Double(args[i + 1]) else { return nil }
+        return CGFloat(v)
+    }
+
+    /// 启动参数 -voiceTestRecord：自动录制 12 秒后停止（验证录制与音轨）
+    static var isRecordTest: Bool {
+        ProcessInfo.processInfo.arguments.contains("-voiceTestRecord")
+    }
+
     /// 自动开跟读只允许一次（多个视图实例的 onAppear 都会触发，必须去重）
     private static var voiceAutoStarted = false
 
@@ -22,6 +35,20 @@ enum VoiceTestHarness {
         guard isActive, !voiceAutoStarted, !vm.isEngineActive else { return }
         voiceAutoStarted = true
         vm.startVoice()
+    }
+
+    static func autoRecordIfNeeded(_ camera: CameraManager) {
+        guard isRecordTest else { return }
+        // 只在验证会话里触发一次
+        guard ProcessInfo.processInfo.arguments.contains("-voiceTestAuto") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            print("[CueLine-VERIFY] 自动录制开始")
+            camera.startRecording()
+            try? await Task.sleep(for: .seconds(12))
+            camera.stopRecording()
+            print("[CueLine-VERIFY] 自动录制停止")
+        }
     }
 
     /// 内置 TTS 音频（与 scriptContent 一字不差）

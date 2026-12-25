@@ -26,6 +26,11 @@ struct CameraPreviewView: View {
         .onAppear { checkPermission() }
     }
 
+    /// 初始化相机（外部触发录制前必须调用）
+    func ensureReady() {
+        checkPermission()
+    }
+
     private func checkPermission() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:

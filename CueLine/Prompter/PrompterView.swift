@@ -19,7 +19,15 @@ struct PrompterView: View {
             } else {
                 Color.black.onAppear {
                     let model = PrompterViewModel(script: item, preset: followPreset)
+                    #if DEBUG
+                    if let f = VoiceTestHarness.preferredFontSize {
+                        model.fontSize = f // 启动参数指定字号（排版验证用）
+                    } else {
+                        model.fontSize = CGFloat(storedFontSize)
+                    }
+                    #else
                     model.fontSize = CGFloat(storedFontSize)
+                    #endif
                     model.mirrorH = mirrorH
                     model.mirrorV = mirrorV
                     vm = model
@@ -122,10 +130,13 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // 提词浮窗（拖把手移动）
+                // 提词浮窗（尺寸在面板内部锁死；offset 只挪位置不改布局提议——结构上不可能溢出）
                 TeleprompterPanel(vm: vm)
-                    .frame(width: vm.panelSize.width)
-                    .position(x: vm.panelCenter.x, y: vm.panelCenter.y)
+                    .frame(width: vm.panelSize.width, height: vm.panelSize.height + 62, alignment: .top)
+                    .offset(
+                        x: vm.panelCenter.x - geo.size.width / 2,
+                        y: vm.panelCenter.y - geo.size.height / 2
+                    )
 
                 // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
                 if vm.showDiagnostics {
@@ -151,6 +162,7 @@ struct PrompterView: View {
                 VoiceModelPreheater.shared.preheatIfNeeded()
                 #if DEBUG
                 VoiceTestHarness.autoStartIfNeeded(vm)
+                VoiceTestHarness.autoRecordIfNeeded(camera)
                 #endif
             }
             .onChange(of: geo.size) { _, newSize in vm.updateLayout(size: newSize) }
@@ -250,6 +262,7 @@ struct TeleprompterPanel: View {
                 // 关键接线：每帧驱动滚动控制器
                 let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
+                    .frame(height: vm.panelSize.height - 29) // 文字区高度在面板内部锁死
                     .clipped() // 改-5：文字绝不溢出浮窗
                     .mask(
                         LinearGradient(stops: [
@@ -260,13 +273,13 @@ struct TeleprompterPanel: View {
                         ], startPoint: .top, endPoint: .bottom)
                     )
             }
-            .frame(height: vm.panelSize.height - 29)
         }
-        .frame(height: vm.panelSize.height)
+        .frame(width: vm.panelSize.width, height: vm.panelSize.height)
         .background(
             RoundedRectangle(cornerRadius: 24)
                 .fill(Color.black.opacity(0.55))
         )
+        .clipped() // 整个面板整体裁剪（双保险）
         .overlay(alignment: .bottomTrailing) {
             // ⑧ 跟读开关：收进框内右下角（改-4），开=红声波 / 关=白声波，图标不换
             Button {
