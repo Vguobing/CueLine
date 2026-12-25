@@ -136,3 +136,11 @@
   ② Pullo（Fast Executor）→ Phase 2 QCam 对齐界面：顶部状态行进状态栏行、浮窗毛玻璃/把手/位置记忆、红色圆形声波钮、8 键工具条、3 面板（显示设置/提词器面板/滚动速度）、提词台模式
   ③ Atia（Quality Auditor，只读）→ 审查 Phase 1 丝滑引擎实现（引用环/线程/滚动边界/CoreText/状态同步/物理数学），只出发现清单不改文件
   约定：agent 不碰 docs/、不跑真机、不 push、完成后各自 commit 在 worktree 分支；主控统一合并 + 真机验收。
+- 05:25 Atia（只读审计）交回报告，已落盘 docs/审计-Phase1丝滑引擎-20261226.md。要点：
+  - 严重-1（已核实代码）：userScrollSettled 后 snapTarget=targetOffset() 用 cursor−1 → 比松手位置少一行（语音开：先退一行再弹回；语音关：永久高一行）；jumpToParagraph/jumpLine/pinOffsetToTarget 同病。修法：阅读行统一用 ScrollTarget.anchorOffset(line:) 或 continuousTargetOffset()。
+  - 严重-2：CanvasContentView 高度=全稿行数×行高，整层位图（1000 字约 70MB）+ setNeedsDisplay() 无 rect 全幅重画；建议 CATiledLayer 或视口绘制 + 局部标脏。
+  - 中-1：CADisplayLink(target:self) 引用环 + 语音关仍空转 120Hz + 只靠 onDisappear 停；建议弱 proxy + 按需启停。
+  - 中-2：短稿/回弹松手也会 takeover 游标；建议 clamp/净位移阈值/越界不接管。
+  - 中-3（疑似）：fadeMask.frame = bounds 在已滚动时 layoutSubviews 可能错位，需真机验证（改字号/旋转）。
+  - 中-4：DEBUG 探针每帧改 accessibilityLabel；中-5：折行 regular vs 绘制 semibold 字体/宽度预算不一致。低-1..6 若干。
+  - 处置：先不动 main（等 Vorenus/Pullo 分支合并后再统一修，避免与并行 worktree 冲突）；待办：合并后先修严重-1/严重-2/中-1/中-2/中-3/中-5，再真机截图+探针复验。
