@@ -110,7 +110,7 @@ final class PrompterViewModel {
         // QCam 规格：浮窗屏幕上部居中、近乎全宽、高约 40%
         panelSize = CGSize(width: min(size.width * 0.94, 520), height: min(size.height * 0.40, 380))
         if !panelPlaced {
-            panelTopPadding = size.height * 0.08
+            panelTopPadding = 0 // 靠顶部（紧贴状态条下方、灵动岛正下方）
             panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
             panelPlaced = true
         }
@@ -138,8 +138,8 @@ final class PrompterViewModel {
         let maxX = max(0, viewportSize.width - panelSize.width)
         let maxY = max(0, viewportSize.height - panelSize.height - 40)
         panelLeadingPadding = max(0, min(maxX, base.width + translation.width))
-        // 顶部允许上移到 -40（覆盖状态条、贴近灵动岛摄像头）；底部留 40 给录制键
-        panelTopPadding = max(-40, min(maxY, base.height + translation.height))
+        // panelTopPadding 现在是「距顶部距离」：0=贴顶部，往下拖增大，底部留 40 给录制键
+        panelTopPadding = max(0, min(maxY, base.height + translation.height))
     }
 
     func applyFontSize() {

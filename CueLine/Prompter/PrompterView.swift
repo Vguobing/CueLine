@@ -131,13 +131,13 @@ struct PrompterView: View {
 
     private func teleprompterArea(_ vm: PrompterViewModel) -> some View {
         GeometryReader { geo in
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 CameraPreviewView()
                     .ignoresSafeArea()
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // 提词浮窗（原生 padding 二维定位：无障碍框=视觉框=点击框，三者合一）
+                // 提词浮窗：顶部对齐 + 顶部偏移（panelTopPadding 现在是「距顶部」而非「距中央」，能真正拖到顶部）
                 TeleprompterPanel(vm: vm, onEdit: { editingItem = item })
                     .padding(.top, vm.panelTopPadding)
                     .padding(.leading, vm.panelLeadingPadding)
@@ -147,6 +147,7 @@ struct PrompterView: View {
                     DiagnosticsPanel(vm: vm)
                         .frame(width: geo.size.width - 40)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.85)))
+                        .position(x: geo.size.width / 2, y: geo.size.height * 0.78)
                 }
             }
             .onAppear {
