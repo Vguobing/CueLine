@@ -7,6 +7,11 @@ extension Notification.Name {
 
 @main
 struct CueLineApp: App {
+    /// 稿件数据库容器：通过 ScriptMigrationPlan（ScriptSchemaV1 版本化壳子）打开，以后加字段/改结构走正规迁移。
+    /// 说明：SwiftUI 的 `.modelContainer(for:)` 修饰器没有 migrationPlan 参数，故手动建容器再 `.modelContainer(container)` 挂上；
+    /// 存储位置与原来完全一致（ModelConfiguration 默认 default.store）。
+    private let container: ModelContainer
+
     init() {
         #if DEBUG
         // UI 测试卫生：`-resetSettings` 启动参数把 12 个 @AppStorage 设置键还原为默认值
@@ -19,13 +24,20 @@ struct CueLineApp: App {
             }
         }
         #endif
+        let schema = Schema(versionedSchema: ScriptSchemaV1.self)
+        let config = ModelConfiguration(schema: schema)
+        do {
+            container = try ModelContainer(for: schema, migrationPlan: ScriptMigrationPlan.self, configurations: [config])
+        } catch {
+            fatalError("无法打开稿件数据库：\(error)")
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
         }
-        .modelContainer(for: ScriptItem.self)
+        .modelContainer(container)
     }
 }
 

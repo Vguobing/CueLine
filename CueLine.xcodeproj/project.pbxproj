@@ -20,6 +20,7 @@
 		5ABC235C8DF75509E18C7E75 /* StageModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D2BFA4A21A705CC596C98D6 /* StageModeView.swift */; };
 		5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */; };
 		5D29FEB5D311FE40E2DA1E64 /* PrompterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */; };
+		7916E77638D3849DABA6CF90 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 337EFEC16D2D0CE9F6AE876B /* PrivacyInfo.xcprivacy */; };
 		813AFF856C942AD12A1FC768 /* ScriptEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */; };
 		AAD9B47E0F3DE7E69445CF84 /* PrompterCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134217E40D40A896F6392A54 /* PrompterCanvasView.swift */; };
 		ABB4FC955265488254D55686 /* SampleScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */; };
@@ -48,6 +49,7 @@
 		0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEditorView.swift; sourceTree = "<group>"; };
 		134217E40D40A896F6392A54 /* PrompterCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterCanvasView.swift; sourceTree = "<group>"; };
 		1D2BFA4A21A705CC596C98D6 /* StageModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageModeView.swift; sourceTree = "<group>"; };
+		337EFEC16D2D0CE9F6AE876B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterViewModel.swift; sourceTree = "<group>"; };
 		5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBreaker.swift; sourceTree = "<group>"; };
 		5D0385EE214438D5FE51E09F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 			isa = PBXGroup;
 			children = (
 				F37E66451278D3FFE24FAC6C /* Assets.xcassets */,
+				337EFEC16D2D0CE9F6AE876B /* PrivacyInfo.xcprivacy */,
 				91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */,
 			);
 			path = Resources;
@@ -299,6 +302,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				42ADC1FA9879BA0551868EF8 /* Assets.xcassets in Resources */,
+				7916E77638D3849DABA6CF90 /* PrivacyInfo.xcprivacy in Resources */,
 				25B796F013772DE565F059E4 /* testread.aiff in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -374,7 +378,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.0.044;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
@@ -480,7 +484,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.1;
+				MARKETING_VERSION = 0.0.044;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
