@@ -156,3 +156,11 @@
   - 中-5/低-3/低-4：画布可用宽与 LineBreaker 同口径（−4pt 安全边距）；isUserInteracting 读 isDragging||isDecelerating||isTracking；frameDelta 上限 0.1s。
   - UI 测试同步：CueLineUITests（voiceToggle 按元素坐标点、字号进显示设置面板并调回原值、jumpUp 代 reset）；DeviceReviewUITests J3（先开显示设置面板/J3_回到开头后）、J6（jumpUp 代 resetButton）。
   - 验证：CueCore 65 tests 0 failures；Debug + Release generic iOS BUILD SUCCEEDED。待真机验证。
+- 07:05 真机验收（V0.2.0 候选，iPhone 15 Pro Max）：
+  - CueLineUITests 4/4 通过：字号（显示设置面板 +3/−3 调回原值）、跳末尾（前 0/0 → 3 次后 offset 133 cursor 108）、手动滑动（0→106，下滑回落）、语音钮（frame 374,328.7 40×40，toast 出现=true）。
+  - DeviceReviewUITests/testJ3 通过（27.2s，8 张截图确认新界面：顶部状态行在灵动岛同行、毛玻璃浮窗、米金高亮条、红色声波钮、8 键工具条、显示设置面板 33/1.15/10%/对齐）。
+  - testJ6 通过：初始 offset-0 cursor-0 → 点末尾 133/108 → 点开头 0/0 → 再点开头(原重置) 0/0。
+  - 新增 testJ7_Phase2PanelsAndStage 通过（34.7s）：播放 2s 后 offset 107（暂停后 1s 仍 106 不动）；滚动速度面板 13→14→13；提词器面板 80%/大；提词台模式进入截图（黑底大字/橙点/收起/亮度滑杆/小工具条/红声波钮）→ 收起回主界面。截图在 /tmp/p2-j3.xcresult、/tmp/p2-j7.xcresult。
+  - 音频回灌（devicectl launch -voiceTestAuto -voiceFeedFile，28s，无残留进程）：游标 0→93/109，offset 连续追 target 36→51→63→71→83→96→114→129→133（触底），lh=37 panelH=307 readLine=158，无错误行。
+- 07:10 升版 V0.2.0（project.yml 0.2.0/42 + CHANGELOG + UpdateLog + README），工作手册 v4.2（状态/架构/关键接线/问题清单/路线图 Phase 2✅ Phase 3✅/踩坑表 15-17），审计文档标 ✅ 已修。仅本地提交，未推送。
+- 待办（Phase 4 候选）：featherFraction 滑杆接线、死代码清理（SpeechAnalyzerBackend/VoiceModelPreheater/FollowEngine.consume 等）、AudioSession 泄漏、隐私文案、录制静音 RMS、预热迟滞等；Phase 5：UI 测试真断言 + 每帧耗时探针 + QCamReviewUITests 挪出正式 target。用户真机手感/朗读确认仍待做（真人朗读、速度 78pt/s 手感、提词台亮度恢复）。

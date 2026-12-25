@@ -230,4 +230,61 @@ final class DeviceReviewUITests: XCTestCase {
         let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '存入相册'")).firstMatch
         print("[REVIEW] 相册保存提示=\(saved.exists ? saved.label : "未出现")")
     }
+
+    /// 审查 7（Phase 2）：播放键、滚动速度/提词器面板、提词台模式——真机验证新界面核心控件
+    func testJ7_Phase2PanelsAndStage() {
+        let prompterTab = app.tabBars.buttons["提词"].firstMatch
+        _ = prompterTab.waitForExistence(timeout: 8)
+        prompterTab.tap()
+        waitForReady()
+        sleep(1)
+
+        // 1) 播放键：匀速自动滚动 → offset 增大；再点暂停 → 停住
+        let play = app.buttons["playToggle"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5), "播放键不存在")
+        play.tap()
+        sleep(2)
+        print("[J7] 播放 2s 后: \(readLabel())")
+        attach("J7_播放中")
+        play.tap()
+        sleep(1)
+        let afterPause = readLabel()
+        sleep(1)
+        print("[J7] 暂停后: \(afterPause) → 1s后: \(readLabel())")
+
+        // 2) 滚动速度面板（− 13 ＋）
+        app.buttons["speedButton"].firstMatch.tap()
+        sleep(1)
+        attach("J7_滚动速度面板")
+        let speedPlus = app.buttons["speedPlus"].firstMatch
+        if speedPlus.waitForExistence(timeout: 3) {
+            speedPlus.tap()
+            sleep(1)
+            attach("J7_速度加一档")
+            app.buttons["speedMinus"].firstMatch.tap() // 调回原档位
+            sleep(1)
+        } else {
+            print("[J7] speedPlus 不存在")
+        }
+        app.buttons["speedButton"].firstMatch.tap() // 收起面板
+        sleep(1)
+
+        // 3) 提词器面板（不透明度 / 高度）
+        app.buttons["teleprompterPanel"].firstMatch.tap()
+        sleep(1)
+        attach("J7_提词器面板")
+        app.buttons["teleprompterPanel"].firstMatch.tap()
+        sleep(1)
+
+        // 4) 提词台模式：进入 → 截图 → 收起
+        app.buttons["stageMode"].firstMatch.tap()
+        sleep(2)
+        attach("J7_提词台模式")
+        let close = app.buttons["stageClose"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "提词台收起键不存在")
+        close.tap()
+        sleep(2)
+        attach("J7_退出提词台")
+        XCTAssertTrue(app.buttons["playToggle"].firstMatch.waitForExistence(timeout: 5), "退出提词台应回到主界面")
+    }
 }
