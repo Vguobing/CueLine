@@ -7,10 +7,11 @@ struct SettingsView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
     }
     @AppStorage("followPreset") private var followPreset = "均衡"
-    @AppStorage("fontSize") private var fontSize = 26.0
-    @AppStorage("readLineFraction") private var readLineFraction = 0.40
+    // 默认值与提词页 / PrompterViewModel 统一（QCam：字号 33；锚点 0.56；滚动速度档位 13 → 78 pt/s）
+    @AppStorage("fontSize") private var fontSize = 33.0
+    @AppStorage("readLineFraction") private var readLineFraction = 0.56
     @AppStorage("featherFraction") private var featherFraction = 0.13
-    @AppStorage("autoSpeed") private var autoSpeed = 60.0
+    @AppStorage("autoSpeed") private var autoSpeed = 78.0
     @AppStorage("mirrorH") private var mirrorH = false
     @AppStorage("mirrorV") private var mirrorV = false
 
@@ -46,9 +47,12 @@ struct SettingsView: View {
                 Section("固定速度模式") {
                     HStack {
                         Text("滚动速度")
-                        Slider(value: $autoSpeed, in: 20...200, step: 5)
+                        // 与提词页滚动速度面板同口径：每档 6 pt/s（档位 13 ≈ 78 pt/s，默认）
+                        Slider(value: $autoSpeed, in: 6...180, step: 6)
                         Text("\(Int(autoSpeed))").monospacedDigit().frame(width: 40)
                     }
+                    Text("当前档位 \(Int((autoSpeed / 6).rounded()))（提词页播放键旁的「滚动速度」面板可调）。")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section("镜像翻转（提词器玻璃反射用）") {

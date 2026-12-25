@@ -55,6 +55,8 @@ final class PrompterViewModel {
     // MARK: UI 状态
     var mode: Mode = .voice
     var isRunning = false
+    /// 播放键状态：匀速自动滚动中（独立于语音跟读 isRunning；跟读开关不会改变它，反之亦然）
+    private(set) var isAutoScrolling = false
     var state: FollowState = .waiting
     var showDiagnostics = false
     var statusMessage = ""
@@ -90,26 +92,49 @@ final class PrompterViewModel {
         return engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
     }
 
-    // MARK: 布局参数（设置页可调）
-    var fontSize: CGFloat = 30
+    // MARK: 布局参数（显示设置面板 / 设置页可调，key 与 SettingsView @AppStorage 同名）
+    var fontSize: CGFloat = 33             // 「fontSize」QCam 默认字号 33
+    var lineHeightRatio: CGFloat = 1.15    // 「lineHeightRatio」QCam 默认行高 1.15
+    /// 「textMargin」左右合计边距占浮窗宽度的比例（QCam 面板显示「边距 10%」）
+    var textMargin: CGFloat = 0.10
+    var textAlign: TextAlign = .left       // 「textAlign」对齐方式（左/中/右）
     var readLineFraction: CGFloat = 0.56   // 锚点行在画布高度的位置（QCam 实测 ≈56%）
     var featherFraction: CGFloat = 0.13    // FEATHER 区高度比例
-    var autoSpeed: CGFloat = 60            // 固定速度模式 pt/s
+    /// 「autoSpeed」固定速度 pt/s：档位 13 × 6 = 78 pt/s（QCam 默认档位 13，适合朗读的 60~100 区间）
+    var autoSpeed: CGFloat = 78
     var mirrorH = false
     var mirrorV = false
 
     // MARK: 布局缓存
     private(set) var breakResult: LineBreaker.Result?
     private(set) var viewportSize: CGSize = .zero
-    var lineHeight: CGFloat { fontSize * 1.75 } // 行距加宽（对标 QCam 宽松排版）
+    /// 安全区顶部高度（隐藏系统状态栏后，状态行画在这片区域里，与灵动岛同一行）
+    private(set) var safeAreaTop: CGFloat = 44
+    /// 状态行高度：至少 28pt（无刘海设备也要放得下一行文字）
+    var statusAreaHeight: CGFloat { max(safeAreaTop, 28) }
 
     // MARK: 浮窗（QCam 式）
-    var panelSize: CGSize = CGSize(width: 340, height: 280)
-    /// 浮窗二维定位（原生 padding：上 + 左，拖把手调节，无障碍框=视觉框）
-    var panelTopPadding: CGFloat = 24
-    var panelLeadingPadding: CGFloat = 24
+    var panelSize: CGSize = CGSize(width: 414, height: 308)
+    /// 用户拖把手造成的下移量 0...180pt（「panelTopOffset」位置记忆，重启后保留）
+    var panelTopOffset: CGFloat = 0
+    /// 浮窗最小顶部位置：状态行下方 6pt（QCam 实测浮窗顶 y≈65pt = 59 + 6）
+    var panelTopMin: CGFloat { statusAreaHeight + 6 }
+    /// 浮窗二维定位（上 + 左，拖把手调节，无障碍框=视觉框）
+    var panelTopPadding: CGFloat { panelTopMin + panelTopOffset }
+    var panelLeadingPadding: CGFloat = 8
     var panelDragBase: CGSize?
-    var panelPlaced = false
+    /// 展开面板（工具条上方设置行）占用高度：防止展开后与底部录制栏/标签栏遮挡
+    private(set) var expandedPanelReserve: CGFloat = 0
+    /// 「panelOpacity」浮窗不透明度（默认 80%，QCam 同款）
+    var panelOpacity: CGFloat = 0.80
+    /// 「panelHeightLevel」提词器高度档位：0 小 / 1 中 / 2 大（默认大）
+    var panelHeightLevel: Int = 2
+
+    // MARK: 提词台模式（全屏黑底大字，不改写用户保存的显示设置）
+    private(set) var isStageMode = false
+    /// 提词台画布上下留白：上避开橙点/收起键，下避开亮度滑杆/工具条
+    var stageTopInset: CGFloat { statusAreaHeight + 44 }
+    var stageBottomInset: CGFloat { 150 }
 
     private(set) var diagnostics: DiagnosticsSnapshot?
 
@@ -122,42 +147,170 @@ final class PrompterViewModel {
         self.scriptKeys = index.tokenKeys
     }
 
+    // MARK: - 排版（提词台模式用独立的大字参数，不改写用户保存的设置）
+
+    /// 提词台模式字号：按屏宽放大（430pt 宽 ≈ 47pt），夹在 40...68
+    var stageFontSize: CGFloat { max(40, min(68, viewportSize.width * 0.11)) }
+    var effectiveFontSize: CGFloat { isStageMode ? stageFontSize : fontSize }
+    var effectiveLineHeightRatio: CGFloat { isStageMode ? 1.2 : lineHeightRatio }
+    /// 行高（pt）= 字号 × 行高倍数；显示设置面板与画布共用同一口径
+    var lineHeight: CGFloat { effectiveFontSize * effectiveLineHeightRatio }
+    var effectiveTextMargin: CGFloat { isStageMode ? 0.08 : textMargin }
+    /// 文字左右内边距（pt）：浮窗宽度 × 左右合计边距 / 2（最小 2pt）
+    var textInsetX: CGFloat {
+        let width = isStageMode ? viewportSize.width : panelSize.width
+        return max(2, width * effectiveTextMargin / 2)
+    }
+
     // MARK: - 布局
 
-    func updateLayout(size: CGSize) {
+    /// 重新计算浮窗/画布几何（全屏坐标系：size 为整屏尺寸，safeTop 为顶部安全区高度）
+    func updateLayout(size: CGSize, safeTop: CGFloat) {
         // 布局抖动取证：记录任何实质性尺寸变化
         if viewportSize != .zero,
            abs(size.width - viewportSize.width) > 0.5 || abs(size.height - viewportSize.height) > 0.5 {
             print("[CueLine] 布局尺寸变化: \(viewportSize) → \(size)")
         }
         viewportSize = size
-        // QCam 规格：浮窗屏幕上部居中、近全宽（只上下移动，无需左右，放宽）、高约 40%
-        panelSize = CGSize(width: min(size.width * 0.98, 560), height: min(size.height * 0.40, 380))
-        if !panelPlaced {
-            panelTopPadding = 0 // 靠顶部（紧贴状态条下方、灵动岛正下方）
-            panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
-            panelPlaced = true
+        safeAreaTop = safeTop
+        // QCam 规格：浮窗近全宽（左右各留 8pt，上限 560）、顶部紧贴状态行下方、高度按档位（默认大 ≈ 屏高 33%）
+        panelSize = CGSize(width: min(max(1, size.width - 16), 560),
+                           height: panelHeight(for: panelHeightLevel))
+        panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
+        clampPanelTopOffset()
+        rebuildBreakResult()
+        pinOffsetToTarget()
+    }
+
+    /// 浮窗高度档位 → 实际高度（大/中/小）
+    private func panelHeight(for level: Int) -> CGFloat {
+        let ratio: CGFloat
+        switch level {
+        case 0: ratio = 0.21
+        case 1: ratio = 0.27
+        default: ratio = 0.33
         }
-        rebuildBreakResult()
-        pinOffsetToTarget()
+        let h = viewportSize.height > 0 ? viewportSize.height : 932
+        return max(160, min(h * ratio, 460))
     }
 
-    /// 字号即时调整（工具胶囊 +/- 按钮）
+    /// 浮窗最多能往下拖多少（0...180pt，且保证工具条/展开面板不压到底部录制栏与标签栏）
+    private func maxPanelTopOffset() -> CGFloat {
+        // 预留：底部录制栏 + 标签栏/安全区（~230，含余量）、面板下工具条（~66）、展开面板行
+        let bottomReserve: CGFloat = 230 + 66 + expandedPanelReserve
+        let available = viewportSize.height - bottomReserve - panelSize.height - panelTopMin
+        return max(0, min(180, available))
+    }
+
+    private func clampPanelTopOffset() {
+        panelTopOffset = max(0, min(maxPanelTopOffset(), panelTopOffset))
+    }
+
+    /// 展开的面板多了几行设置：通知 VM 腾出底部空间（面板可能被顶回上方，避免遮挡录制栏）
+    func setExpandedPanelReserve(_ height: CGFloat) {
+        let clamped = max(0, height)
+        guard abs(clamped - expandedPanelReserve) > 0.5 else { return }
+        expandedPanelReserve = clamped
+        clampPanelTopOffset()
+    }
+
+    /// 字号即时调整（显示设置面板 −/＋ 按钮，步进 1）
     func setFontSize(_ size: CGFloat) {
-        fontSize = max(18, min(44, size))
+        let clamped = max(18, min(44, size.rounded()))
+        guard clamped != fontSize else { return }
+        fontSize = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: "fontSize")
+        typographyChanged()
+    }
+
+    /// 行高倍数调整（默认 1.15，步进 0.05，范围 1.0...2.0）
+    func setLineHeightRatio(_ ratio: CGFloat) {
+        let clamped = max(1.0, min(2.0, (ratio * 20).rounded() / 20))
+        guard abs(clamped - lineHeightRatio) > 0.001 else { return }
+        lineHeightRatio = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: "lineHeightRatio")
+        typographyChanged()
+    }
+
+    /// 边距调整（左右合计占比，默认 10%，步进 1%，范围 0...30%）
+    func setTextMargin(_ margin: CGFloat) {
+        let clamped = max(0.0, min(0.30, (margin * 100).rounded() / 100))
+        guard abs(clamped - textMargin) > 0.0005 else { return }
+        textMargin = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: "textMargin")
+        typographyChanged()
+    }
+
+    /// 对齐方式（左/中/右）：不改断行，但刷新画布渲染签名并重新吸附锚点
+    func setTextAlign(_ align: TextAlign) {
+        guard align != textAlign else { return }
+        textAlign = align
+        UserDefaults.standard.set(align.rawValue, forKey: "textAlign")
+        layoutRevision += 1
+        pinOffsetToTarget()
+    }
+
+    /// 字号 / 行高 / 边距变化后：重排断行 → 立即生效 → 锚点自洽
+    private func typographyChanged() {
         rebuildBreakResult()
         pinOffsetToTarget()
     }
 
-    /// 拖把手移动浮窗（只上下移动，左右固定居中）
+    /// 外部（设置页）改动滚动速度
+    func setAutoSpeed(_ speed: CGFloat) {
+        let clamped = max(6, min(180, speed))
+        guard abs(clamped - autoSpeed) > 0.001 else { return }
+        autoSpeed = clamped
+    }
+
+    /// 滚动速度档位（QCam 为 − 13 ＋：1...30 档，默认 13；每档 6 pt/s → 默认 78 pt/s）
+    var speedLevel: Int { max(1, min(30, Int((autoSpeed / 6).rounded()))) }
+
+    func adjustSpeedLevel(_ delta: Int) {
+        let newLevel = max(1, min(30, speedLevel + delta))
+        guard newLevel != speedLevel else { return }
+        autoSpeed = CGFloat(newLevel * 6)
+        UserDefaults.standard.set(Double(autoSpeed), forKey: "autoSpeed")
+    }
+
+    /// 是否有稿可滚（稿件超过一屏）——播放键 / 滚动速度面板据此启用
+    var canScroll: Bool { maxOffset() > 0.5 }
+
+    /// 浮窗不透明度（默认 80%，步进 5%，范围 30%...100%）
+    func setPanelOpacity(_ value: CGFloat) {
+        let clamped = max(0.30, min(1.0, (value * 20).rounded() / 20))
+        guard abs(clamped - panelOpacity) > 0.001 else { return }
+        panelOpacity = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: "panelOpacity")
+    }
+
+    /// 提词器高度档位（大/中/小）
+    func setPanelHeightLevel(_ level: Int) {
+        let clamped = max(0, min(2, level))
+        guard clamped != panelHeightLevel else { return }
+        panelHeightLevel = clamped
+        UserDefaults.standard.set(clamped, forKey: "panelHeightLevel")
+        guard viewportSize != .zero else { return }
+        panelSize = CGSize(width: panelSize.width, height: panelHeight(for: clamped))
+        clampPanelTopOffset()
+        typographyChanged()
+    }
+
+    /// 拖把手移动浮窗（只上下移动，左右固定居中；往下最多约 180pt，往上到顶不可再上）
     func movePanel(by translation: CGSize) {
         if panelDragBase == nil {
-            panelDragBase = CGSize(width: panelLeadingPadding, height: panelTopPadding)
+            panelDragBase = CGSize(width: panelLeadingPadding, height: panelTopOffset)
         }
         guard let base = panelDragBase else { return }
-        let maxY = max(0, viewportSize.height - panelSize.height - 40)
-        // 只上下移动；左右固定居中（panelLeadingPadding 不变）
-        panelTopPadding = max(0, min(maxY, base.height + translation.height))
+        panelTopOffset = max(0, min(maxPanelTopOffset(), base.height + translation.height))
+    }
+
+    /// 进入 / 退出提词台模式：用同一套滚动引擎，只是换大字号全屏排版（不改写用户设置）
+    func setStageMode(_ on: Bool) {
+        guard isStageMode != on else { return }
+        isStageMode = on
+        rebuildBreakResult()
+        pinOffsetToTarget()
     }
 
     func applyFontSize() {
@@ -167,9 +320,10 @@ final class PrompterViewModel {
     }
 
     private func rebuildBreakResult() {
-        let font = UIFont.systemFont(ofSize: fontSize)
-        breakResult = LineBreaker.breakLines(script: scriptIndex, font: font,
-                                             maxWidth: max(1, panelSize.width - 32))
+        let font = UIFont.systemFont(ofSize: effectiveFontSize, weight: .semibold)
+        let width = isStageMode ? viewportSize.width : panelSize.width
+        let usable = max(1, width - textInsetX * 2)
+        breakResult = LineBreaker.breakLines(script: scriptIndex, font: font, maxWidth: usable)
         layoutRevision += 1
     }
 
@@ -177,8 +331,10 @@ final class PrompterViewModel {
         engine.params = TuningParams.preset(named: preset)
     }
 
-    /// 画布可见高度（面板高 − 把手 16 − 底部薄边 8）
-    var canvasHeight: CGFloat { panelSize.height - 16 - 8 }
+    /// 画布可见高度（面板高 − 把手 16 − 底部薄边 8；提词台模式 = 整屏高减上下留白）
+    var canvasHeight: CGFloat {
+        isStageMode ? max(1, viewportSize.height - stageTopInset - stageBottomInset) : panelSize.height - 16 - 8
+    }
 
     func maxOffset() -> CGFloat {
         // 标准滚动：文字总高减可见高，能滚到「最后一行在框底」（看到结尾）
@@ -251,24 +407,39 @@ final class PrompterViewModel {
         let interacting = canvas?.isUserInteracting ?? false
         if !interacting {
             let maxOff = maxOffset()
-            switch mode {
-            case .voice where isRunning || snapTarget != nil:
-                let target = snapTarget ?? continuousTargetOffset()
-                let dt = frameDelta(now: now)
-                physics.step(to: target, dt: dt, maxOffset: maxOff)
-                presentOffset(physics.offset)
-                if snapTarget != nil, physics.isSettled(at: target) {
-                    snapTarget = nil
+            let dt = frameDelta(now: now)
+            if isAutoScrolling {
+                // 播放键：按滚动速度匀速自动下滚（复用 Mode.fixed 的 autoSpeed 公式，与语音跟读开关互相独立）
+                if maxOff <= 0.5 {
+                    stopAutoScroll()
+                } else {
+                    let next = ScrollTarget.clamp(physics.offset + autoSpeed * CGFloat(dt), maxOffset: maxOff)
+                    physics.reset(offset: next)
+                    presentOffset(next)
+                    // 固定速度也推进游标（共用同一游标）
+                    syncCursorFromOffset()
+                    if next >= maxOff - 0.01 {
+                        stopAutoScroll() // 滚到底：自动暂停
+                    }
                 }
-            case .fixed where isRunning:
-                let dt = frameDelta(now: now)
-                let next = ScrollTarget.clamp(physics.offset + autoSpeed * CGFloat(dt), maxOffset: maxOff)
-                physics.reset(offset: next)
-                presentOffset(next)
-                // 固定速度也推进游标（共用同一游标）
-                syncCursorFromOffset()
-            default:
-                break
+            } else {
+                switch mode {
+                case .voice where isRunning || snapTarget != nil:
+                    let target = snapTarget ?? continuousTargetOffset()
+                    physics.step(to: target, dt: dt, maxOffset: maxOff)
+                    presentOffset(physics.offset)
+                    if snapTarget != nil, physics.isSettled(at: target) {
+                        snapTarget = nil
+                    }
+                case .fixed where isRunning:
+                    let next = ScrollTarget.clamp(physics.offset + autoSpeed * CGFloat(dt), maxOffset: maxOff)
+                    physics.reset(offset: next)
+                    presentOffset(next)
+                    // 固定速度也推进游标（共用同一游标）
+                    syncCursorFromOffset()
+                default:
+                    break
+                }
             }
         }
 
@@ -404,6 +575,7 @@ final class PrompterViewModel {
             self.statusMessage = ""
             UIApplication.shared.isIdleTimerDisabled = true
             print("[CueLine] 语音链路就绪，跟读已激活")
+            self.showToast("语音跟踪已开启")
         }
         // 架构决策：只用 SFSpeechRecognizer 稳定累积转写 + FollowEngine.consume() 窄窗口增量对齐。
         // SpeechAnalyzer 的 volatile 大改写迫使引擎走全文对齐，会导致常见词一口气
@@ -439,6 +611,7 @@ final class PrompterViewModel {
             isEngineActive = true
             isRunning = true
             UIApplication.shared.isIdleTimerDisabled = true
+            showToast("语音跟踪已开启")
         } else {
             print("[CueLine] SFSpeechRecognizer 启动失败")
             handleError("语音识别无法启动（请检查麦克风权限与系统语言支持）")
@@ -551,6 +724,11 @@ final class PrompterViewModel {
         updateProbeLabelIfNeeded()
     }
 
+    /// 视图重建后（普通界面 ↔ 提词台模式切换）确保 VM 推送给当前画布
+    func ensureCanvasAttached(_ view: PrompterCanvasView) {
+        if canvas !== view { attachCanvas(view) }
+    }
+
     /// 手指开始拖动画布：弹簧让位，取消未完成的吸附
     func userScrollBegan() {
         snapTarget = nil
@@ -585,7 +763,9 @@ final class PrompterViewModel {
     private func syncCanvasRenderState(force: Bool = false) {
         guard let canvas else { return }
         let cursorLine = cursorLineIndex()
-        let showBar = !isRunning || engine.cursor == 0
+        // 跟读 / 自动滚动中隐藏米金高亮条（Phase 1 行为）；空闲时压在当前行
+        let activelyFollowing = isRunning || isAutoScrolling
+        let showBar = !activelyFollowing || engine.cursor == 0
         var readBoundary = 0
         if isRunning, engine.cursor > 0, let br = breakResult, !scriptIndex.tokens.isEmpty {
             let idx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
@@ -595,19 +775,23 @@ final class PrompterViewModel {
                                   showBar: showBar, readBoundary: readBoundary, running: isRunning)
         guard force || sig != lastCanvasSignature else { return }
         lastCanvasSignature = sig
+        let font = UIFont.systemFont(ofSize: effectiveFontSize, weight: .semibold)
         guard let br = breakResult, !br.lines.isEmpty else {
             canvas.apply(PrompterCanvasView.RenderState(
-                lineTexts: [], font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
-                lineHeight: lineHeight, cursorLine: 0, showBar: false, readBoundary: 0))
+                lineTexts: [], font: font,
+                lineHeight: lineHeight, cursorLine: 0, showBar: false, readBoundary: 0,
+                textInsetX: textInsetX, textAlign: textAlign))
             return
         }
         canvas.apply(PrompterCanvasView.RenderState(
             lineTexts: br.lineTexts,
-            font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+            font: font,
             lineHeight: lineHeight,
             cursorLine: cursorLine,
             showBar: showBar,
-            readBoundary: readBoundary))
+            readBoundary: readBoundary,
+            textInsetX: textInsetX,
+            textAlign: textAlign))
     }
 
     private func updateProbeLabelIfNeeded() {
@@ -642,7 +826,56 @@ final class PrompterViewModel {
 
     /// 平滑滚到目标（临界阻尼弹簧由 tick 驱动，不再瞬移）
     private func snap(to target: CGFloat) {
-        snapTarget = ScrollTarget.clamp(target, maxOffset: maxOffset())
+        let clamped = ScrollTarget.clamp(target, maxOffset: maxOffset())
+        if isAutoScrolling {
+            // 自动滚动中跳转：直接落位，随后从新位置继续匀速滚
+            physics.reset(offset: clamped)
+            presentOffset(clamped)
+            syncCursorFromOffset()
+            return
+        }
+        snapTarget = clamped
+        lastTickDate = nil
+        syncCanvasRenderState()
+        updateProbeLabelIfNeeded()
+    }
+
+    // MARK: - 播放键（匀速自动滚动，独立于语音跟读开关）
+
+    /// 播放 / 暂停：播放 = 按滚动速度匀速自动下滚；暂停 = 停在当前位置
+    func toggleAutoScroll() {
+        if isAutoScrolling {
+            stopAutoScroll()
+        } else {
+            startAutoScroll()
+        }
+    }
+
+    private func startAutoScroll() {
+        guard maxOffset() > 0.5 else {
+            showToast("稿件不足一屏，无需滚动")
+            return
+        }
+        // 已在末尾：从头开始播放
+        if physics.offset >= maxOffset() - 0.5 {
+            engine.takeover(cursor: 0, currentCumulative: lastCumulative)
+            physics.reset(offset: 0)
+            presentOffset(0)
+        }
+        isAutoScrolling = true
+        mode = .fixed
+        snapTarget = nil
+        lastTickDate = nil
+        physics.reset(offset: physics.offset)
+        syncCanvasRenderState()
+        updateProbeLabelIfNeeded()
+    }
+
+    private func stopAutoScroll() {
+        guard isAutoScrolling else { return }
+        isAutoScrolling = false
+        mode = .voice
+        physics.stop()
         lastTickDate = nil
         syncCanvasRenderState()
         updateProbeLabelIfNeeded()
@@ -682,7 +915,7 @@ final class PrompterViewModel {
         breakResult = nil
         reset()
         if viewportSize != .zero {
-            updateLayout(size: viewportSize)
+            updateLayout(size: viewportSize, safeTop: safeAreaTop)
         }
     }
 }

@@ -32,6 +32,8 @@ struct RootView: View {
                 .tabItem { Label("设置", systemImage: "gearshape") }
                 .tag(2)
         }
+        // 提词页（Tab 1）使用自绘状态行（QCam 同款）：隐藏系统状态栏，避免与顶部状态行重叠
+        .statusBarHidden(tab == 1)
         .onAppear {
             seedSamplesIfNeeded()
             #if DEBUG

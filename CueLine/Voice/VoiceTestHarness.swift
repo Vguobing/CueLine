@@ -35,6 +35,8 @@ enum VoiceTestHarness {
 
     /// 自动开跟读只允许一次（多个视图实例的 onAppear 都会触发，必须去重）
     private static var voiceAutoStarted = false
+    /// 自动录制也只允许一次（提词台模式来回切换会再次触发 onAppear）
+    private static var recordAutoStarted = false
 
     static func autoStartIfNeeded(_ vm: PrompterViewModel) {
         guard isActive, !voiceAutoStarted, !vm.isEngineActive else { return }
@@ -43,9 +45,10 @@ enum VoiceTestHarness {
     }
 
     static func autoRecordIfNeeded(_ camera: CameraManager, vm: PrompterViewModel? = nil) {
-        guard isRecordTest else { return }
+        guard isRecordTest, !recordAutoStarted else { return }
         // 只在验证会话里触发一次
         guard ProcessInfo.processInfo.arguments.contains("-voiceTestAuto") else { return }
+        recordAutoStarted = true
         Task {
             try? await Task.sleep(for: .seconds(3))
             let cursorAtStart = vm?.engine.cursor ?? -1

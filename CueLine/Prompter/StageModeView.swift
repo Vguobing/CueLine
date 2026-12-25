@@ -1,0 +1,159 @@
+import SwiftUI
+import UIKit
+
+/// 提词台模式（QCam 式）：全屏黑底、超大字号显示当前稿，复用同一套滚动引擎（跟读 / 自动滚动继续生效）。
+/// 顶部：中间橙点、右上角收起圆钮；底部：亮度滑杆 + 小工具条（开头/结尾/播放）+ 红色语音跟踪圆钮。
+struct StageModeView: View {
+    let vm: PrompterViewModel
+    let onExit: () -> Void
+
+    @State private var brightness: Double = 0.5
+    @State private var savedBrightness: CGFloat?
+    @State private var didSetupBrightness = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let safeTop = geo.safeAreaInsets.top > 1 ? geo.safeAreaInsets.top : ScreenInsets.top
+            let safeBottom = geo.safeAreaInsets.bottom > 1 ? geo.safeAreaInsets.bottom : ScreenInsets.bottom
+            let canvasHeight = max(1, geo.size.height - vm.stageTopInset - vm.stageBottomInset)
+
+            ZStack(alignment: .topLeading) {
+                Color.black
+
+                // 画布：上下留白（上避开橙点/收起键，下避开亮度滑杆/工具条），与 VM.canvasHeight 同一口径
+                PrompterCanvasRepresentable(vm: vm)
+                    .frame(width: geo.size.width, height: canvasHeight)
+                    .offset(y: vm.stageTopInset)
+
+                // 顶部中间橙点（提词台提示）
+                Circle()
+                    .fill(Color.orange)
+                    .frame(width: 7, height: 7)
+                    .position(x: geo.size.width / 2, y: safeTop + 8)
+
+                // 右上角：收起圆钮
+                Button(action: onExit) {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.black.opacity(0.82))
+                        .frame(width: 42, height: 42)
+                        .background(Circle().fill(Color.white.opacity(0.92)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("stageClose")
+                .accessibilityLabel("收起提词台")
+                .position(x: geo.size.width - 16 - 21, y: safeTop + 4 + 21)
+
+                // 底部：亮度滑杆 + 小工具条 + 语音跟踪圆钮
+                VStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    brightnessBar
+                    HStack(spacing: 12) {
+                        HStack(spacing: 4) {
+                            PrompterToolButton(icon: "arrow.up.to.line", id: "jumpUp", label: "跳到开头") {
+                                vm.jumpToTop()
+                            }
+                            PrompterToolButton(icon: "arrow.down.to.line", id: "jumpDown", label: "跳到结尾") {
+                                vm.jumpToEnd()
+                            }
+                            stagePlayButton
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.white.opacity(0.92)))
+                        Spacer(minLength: 0)
+                        VoiceToggleButton(vm: vm)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, max(safeBottom, 16) + 8)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .overlay(alignment: .top) {
+                if !vm.toast.isEmpty {
+                    PrompterToastView(text: vm.toast)
+                        .padding(.top, safeTop + 14)
+                }
+            }
+            .onAppear {
+                // 提词台排版（大字号、全屏高度）+ 帧驱动（切标签页回来时重启）+ 保存当前屏幕亮度
+                vm.updateLayout(size: geo.size, safeTop: safeTop)
+                vm.startTicking()
+                setupBrightnessIfNeeded()
+            }
+            .onChange(of: geo.size) { _, newSize in
+                vm.updateLayout(size: newSize, safeTop: safeTop)
+            }
+        }
+        .ignoresSafeArea()
+        .background(Color.black)
+        .preferredColorScheme(.dark)
+        .toolbar(.hidden, for: .tabBar)
+        .onDisappear {
+            // 退出提词台：把系统亮度还给用户（避免屏幕一直偏暗/偏亮）
+            restoreBrightness()
+        }
+    }
+
+    // MARK: 小工具条播放键（与主工具条同款逻辑）
+
+    private var stagePlayButton: some View {
+        let playing = vm.isAutoScrolling
+        let dimmed = !playing && !vm.canScroll
+        return PrompterToolButton(icon: playing ? "pause.fill" : "play.fill", id: "playToggle",
+                                  label: playing ? "暂停" : "播放", isActive: playing, dimmed: dimmed) {
+            vm.toggleAutoScroll()
+        }
+    }
+
+    // MARK: 亮度滑杆（直接调系统屏幕亮度；退出时恢复）
+
+    private var brightnessBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sun.min")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.black.opacity(0.65))
+            Slider(value: Binding(get: { brightness }, set: { newValue in
+                brightness = newValue
+                StageScreen.screen?.brightness = CGFloat(newValue)
+            }), in: 0.05...1.0)
+                .tint(PrompterPalette.accentRed)
+                .accessibilityIdentifier("brightnessSlider")
+            Image(systemName: "sun.max")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.black.opacity(0.65))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(Color.white.opacity(0.9)))
+        .frame(maxWidth: 360)
+    }
+
+    private func setupBrightnessIfNeeded() {
+        guard let screen = StageScreen.screen else { return }
+        if !didSetupBrightness {
+            didSetupBrightness = true
+            savedBrightness = screen.brightness
+            brightness = Double(max(0.05, screen.brightness))
+        } else {
+            // 切标签页回来：把滑杆记住的亮度重新应用（离开时已恢复过原亮度）
+            screen.brightness = CGFloat(brightness)
+        }
+    }
+
+    private func restoreBrightness() {
+        if let screen = StageScreen.screen, let saved = savedBrightness {
+            screen.brightness = saved
+        }
+    }
+}
+
+/// 当前屏幕（用于提词台模式的亮度滑杆）
+@MainActor
+enum StageScreen {
+    static var screen: UIScreen? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen
+    }
+}

@@ -61,13 +61,15 @@ final class AppLayerContractTests: XCTestCase {
     }
 
     /// TDD-A5：工具胶囊每个按钮必须真正触发引擎动作（用户实测：只有字号加减有用）
+    /// Phase 2：QCam 8 键工具条不再保留独立「重置」键——回到开头由 jumpUp（vm.jumpToTop）承担。
     func testA5_ControlPillButtonsAllHaveRealActions() {
         let view = appSource("CueLine/Prompter/PrompterView.swift")
         XCTAssertTrue(view.contains("jumpToParagraph(0)") || view.contains("jumpToTop"),
                       "一键置顶必须调用跳到开头的方法")
         XCTAssertTrue(view.contains("jumpToEnd()"),
                       "一键到尾必须调用 jumpToEnd()")
-        XCTAssertTrue(view.contains("reset()"), "一键重置必须调用 vm.reset()")
+        XCTAssertTrue(view.contains("vm.jumpToTop()") && view.contains("vm.jumpToEnd()"),
+                      "8 键工具条：jumpUp 承担原重置键语义（跳到开头），jumpDown 跳到结尾，必须接真实动作")
         XCTAssertTrue(view.contains("contentShape"), "按钮需 contentShape 保证 hit-testing 可靠")
     }
 
