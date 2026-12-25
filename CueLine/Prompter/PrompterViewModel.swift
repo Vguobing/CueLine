@@ -22,8 +22,6 @@ final class PrompterViewModel {
     private(set) var scroller = ScrollController()
     private var backend: SpeechBackend?
     private var lastCumulative = ""
-    /// 新引擎（SpeechAnalyzer）走「全量重对齐」；旧引擎走增量 delta
-    private var analyzerMode = false
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -188,6 +186,7 @@ final class PrompterViewModel {
 
     private var lastTickDate: Date?
     private var lastVerifyLog = Date.distantPast
+    private var lastRecognitionLog = Date.distantPast
     private func scrollerTickDelta(now: Date) -> TimeInterval {
         let dt: TimeInterval
         if let last = lastTickDate {
@@ -280,46 +279,14 @@ final class PrompterViewModel {
             UIApplication.shared.isIdleTimerDisabled = true
             print("[CueLine] 语音链路就绪，跟读已激活")
         }
-        let onUnavailable: @MainActor () -> Void = { [weak self] in
-            guard let self else { return }
-            print("[CueLine] SpeechAnalyzer 不可用，回退 SF")
-            // 新引擎彻底不可用（机型/地区不支持等）→ 回退 SF
-            self.backend?.stop()
-            self.backend = nil
-            self.isVoicePreparing = false
-            self.statusMessage = "端侧新引擎不可用，已回退兼容引擎。"
-            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError, onReady: onReady)
-        }
-
-        if #available(iOS 26.0, *) {
-            let analyzer = SpeechAnalyzerBackend()
-            print("[CueLine] 尝试启动 SpeechAnalyzer 引擎")
-            analyzer.onReady = onReady
-            let started = analyzer.start(
-                locale: Locale(identifier: "zh-CN"), contextualStrings: vocab,
-                onCumulative: onCumulative, onLevel: onLevel,
-                onModelNeeded: { [weak self] in
-                    self?.statusMessage = "正在下载端侧语音模型（首次约需几分钟，请保持 Wi-Fi）…"
-                    print("[CueLine] SpeechAnalyzer：模型未安装，开始下载")
-                },
-                onModelProgress: { [weak self] p in
-                    self?.statusMessage = String(format: "语音模型下载中 %.0f%%…", p * 100)
-                },
-                onFinal: {}, onUnavailable: onUnavailable, onError: onError
-            )
-            if started {
-                print("[CueLine] SpeechAnalyzer 引擎已提交启动，等待麦克风 tap 就绪")
-                backend = analyzer
-                analyzerMode = true
-                isVoicePreparing = true
-                isEngineActive = false
-                isRunning = false
-                statusMessage = "正在准备语音识别…"
-                return
-            }
-            print("[CueLine] SpeechAnalyzer 拒绝启动（isAvailable=false）")
-        }
-        // iOS < 26 或 Analyzer 拒绝：直接 SF
+        // 架构决策：只用 SFSpeechRecognizer 稳定累积转写 + FollowEngine.consume() 窄窗口增量对齐。
+        // SpeechAnalyzer 的 volatile 大改写迫使引擎走全文对齐，会导致常见词一口气
+        // 把游标弹到稿子中后段并卡死，无法做到「读到哪跟到哪」。SF 路径是 QCam 同款已知稿约束方案。
+        print("[CueLine] 启动 SFSpeechRecognizer（稳定累积转写 + 窄窗口增量对齐）")
+        isVoicePreparing = true
+        isEngineActive = false
+        isRunning = false
+        statusMessage = "正在准备语音识别…"
         startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError, onReady: onReady)
     }
 
@@ -341,7 +308,6 @@ final class PrompterViewModel {
         if started {
             print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
             backend = sf
-            analyzerMode = false
             isVoicePreparing = false
             isEngineActive = true
             isRunning = true
@@ -373,16 +339,16 @@ final class PrompterViewModel {
             : msg
     }
 
-    /// 识别累积串 → 引擎（新引擎全量重对齐 / 旧引擎增量）
+    /// 识别累积串 → 引擎窄窗口增量对齐（禁止全文搜索）
     private func handleCumulative(_ text: String) {
         lastCumulative = text
-        statusMessage = ""
-        if analyzerMode {
-            engine.consumeFull(cumulative: text, at: Date())
-        } else {
-            engine.consume(cumulative: text, at: Date())
+        engine.consume(cumulative: text, at: Date())
+        // 节流：每 0.6s 最多一条，避免刷屏
+        let now = Date()
+        if now.timeIntervalSince(lastRecognitionLog) >= 0.6 {
+            lastRecognitionLog = now
+            print("[CueLine] 识别增量: \"\(text.suffix(24))\" 游标=\(engine.cursor) 状态=\(engine.state.rawValue)")
         }
-        print("[CueLine] 识别增量: \"\(text.suffix(24))\" 游标=\(engine.cursor) 状态=\(engine.state.rawValue)")
     }
 
     /// 稿件词表偏置：去重后按长度取最能代表稿件的词（专名/术语优先）

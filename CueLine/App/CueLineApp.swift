@@ -1,6 +1,10 @@
 import SwiftUI
 import SwiftData
 
+extension Notification.Name {
+    static let cuelineSwitchToPrompter = Notification.Name("cuelineSwitchToPrompter")
+}
+
 @main
 struct CueLineApp: App {
     var body: some Scene {
@@ -38,6 +42,9 @@ struct RootView: View {
             #endif
             // 打开 App 即自动准备语音引擎（用户无感，PRD 隐私与易用要求）
             VoiceModelPreheater.shared.preheatIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .cuelineSwitchToPrompter)) { _ in
+            withAnimation(.easeInOut(duration: 0.2)) { tab = 1 }
         }
     }
 

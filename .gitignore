@@ -13,3 +13,5 @@ CueCore/.swiftpm/
 
 # 参考仓库（体积大，不入库；LICENSE 见 README）
 references/
+xcuserdata/
+*.xcuserstate

@@ -40,10 +40,14 @@ struct PrompterView: View {
     }
 
     private func prompter(_ vm: PrompterViewModel) -> some View {
-        VStack(spacing: 0) {
-            statusBar(vm)
-            teleprompterArea(vm)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                statusBar(vm)
+                teleprompterArea(vm)
+            }
+            // 录制控件悬浮在画面底部，不占 TabView 也不挤压提词区
             recordBar(vm)
+                .padding(.bottom, 18)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -226,9 +230,10 @@ struct PrompterView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(Color.black.opacity(0.6))
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(Capsule().fill(Color.black.opacity(0.55)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
     }
 }
 
@@ -264,7 +269,8 @@ struct TeleprompterPanel: View {
                 // 关键接线：每帧驱动滚动控制器
                 let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
-                    .frame(height: vm.panelSize.height - 29) // 文字区高度在面板内部锁死
+                    // 底部预留跟读开关空间（42+10），避免最后一行文字被按钮压住
+                    .frame(height: vm.panelSize.height - 29 - 52)
                     .clipped() // 改-5：文字绝不溢出浮窗
                     .contentShape(Rectangle())
                     .gesture(

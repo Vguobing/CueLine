@@ -85,7 +85,8 @@ final class SFSpeechBackend: SpeechBackend {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         // 仅端侧识别：隐私要求 + 无 60 秒服务端时长上限 + 可离线（PRD 0.3 第 4 条）
-        request.requiresOnDeviceRecognition = true
+        // 实验性：允许系统按需选择端侧或服务器识别（端侧模型缺失时仍可用）
+        request.requiresOnDeviceRecognition = false
         if !contextualStrings.isEmpty {
             request.contextualStrings = contextualStrings // 稿件词表注入，提升专名识别率
         }

@@ -12,7 +12,7 @@ public enum FollowState: String, Sendable {
 // MARK: - 调参（PRD 3.1 对齐参数：窗口大小 / 置信阈值 / 等待时长 / 重锚定灵敏度）
 
 public struct TuningParams: Sendable {
-    public var windowSize: Int = 40                // 前向搜索窗口（token 数）
+    public var windowSize: Int = 20                // 前向搜索窗口（覆盖短即兴段，配合匹配数门槛防误跳）
     public var backtrack: Int = 8                  // 允许的小幅回退纠错
     public var matchScore: Double = 2.0            // 主键完全匹配
     public var looseScore: Double = 1.4            // 宽松键匹配（近音）
@@ -21,15 +21,15 @@ public struct TuningParams: Sendable {
     public var speechInsertionPenalty: Double = -0.9 // 语音多出的词（即兴穿插）
     public var advanceMinAvgScore: Double = 0.9    // 推进门槛：匹配 token 的平均质量分
     public var advanceMinMatchRatio: Double = 0.6  // 推进门槛：匹配占比（含待确认缓冲）
-    public var advanceMinTokens: Int = 2           // 跟随态：至少连续匹配几个 token 才推进
+    public var advanceMinTokens: Int = 2           // 跟随态：至少连续匹配 2 个 token 才推进
     public var resumeMinTokens: Int = 3            // 等待态（滞回）：需更强证据才允许重新接上，防常用词巧合抢跑
     public var resumeMinMatchRatio: Double = 0.8   // 等待态：重新接上的匹配占比门槛
     public var silenceFreezeSeconds: Double = 1.2  // 静音冻结兜底（只显示状态，永不推进）
-    public var reanchorAfterSeconds: Double = 1.2  // 持续说话但无匹配多久后尝试重锚定
-    public var reanchorWindowBack: Int = 100000    // 重锚定回看窗口（默认全文：手指滑动误改位置后开口读稿能自动找回）
-    public var reanchorWindowForward: Int = 100000 // 重锚定前看窗口（全文搜索 + 唯一性保护防误跳）
-    public var reanchorMinTokens: Int = 5          // 特征短语最短长度
-    public var reanchorUniqueMargin: Int = 2       // 唯一性判定：最优比次优多出的 token 数
+    public var reanchorAfterSeconds: Double = 1.5  // 持续说话但无匹配多久后才允许重锚定
+    public var reanchorWindowBack: Int = 20        // 重锚定回看窗口（局部，防止全文误跳）
+    public var reanchorWindowForward: Int = 120    // 重锚定前看窗口（允许跳读一段，但不全文误跳）
+    public var reanchorMinTokens: Int = 7          // 特征短语最短长度：短词不触发跳转
+    public var reanchorUniqueMargin: Int = 3       // 唯一性判定：最优比次优多出的 token 数
     public var maxDPInputs: Int = 400              // 单次对齐的语音 token 上限
 
     public init() {}

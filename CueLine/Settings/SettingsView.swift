@@ -53,28 +53,30 @@ struct SettingsView: View {
                 }
 
                 Section("版本与更新") {
-                    ForEach(UpdateLog.entries) { entry in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(entry.version).bold()
-                                Spacer()
-                                Text(entry.date).font(.caption).foregroundStyle(.secondary)
-                            }
-                            ForEach(entry.items, id: \.self) { item in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text("•")
-                                    Text(item).font(.caption)
+                    DisclosureGroup("更新记录（当前 V0.0.023）") {
+                        ForEach(UpdateLog.entries) { entry in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(entry.version).bold()
+                                    Spacer()
+                                    Text(entry.date).font(.caption).foregroundStyle(.secondary)
                                 }
-                                .foregroundStyle(.secondary)
+                                ForEach(entry.items, id: \.self) { item in
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text("•")
+                                        Text(item).font(.caption)
+                                    }
+                                    .foregroundStyle(.secondary)
+                                }
                             }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
 
                 Section("关于与隐私") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("所有语音识别与对齐均在设备本地完成：无账号、无网络请求、无遥测，你的稿件和录音不会离开手机。")
+                        Text("脚本对齐与滚动完全在设备本地完成，无账号、无遥测、不上传稿件或录音；语音识别优先使用系统端侧模型，端侧模型不可用时由 iOS 系统语音服务处理。")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("开源致谢：open-prompter、Cue、promptpad（MIT）。")
                             .font(.caption2).foregroundStyle(.tertiary)

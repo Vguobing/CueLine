@@ -24,14 +24,17 @@ final class AppLayerContractTests: XCTestCase {
                        "tap 回调不应快照启动时的旧时间戳")
     }
 
-    /// TDD-A2：SpeechAnalyzer 启动必须等音频链路真正就绪，不得同步返回 true 后静默
+    /// TDD-A2：语音启动必须等音频链路真正就绪，且严禁使用全文对齐 consumeFull
     func testA2_AnalyzerStartReportsRealReadiness() {
         let src = appSource("CueLine/Voice/SpeechBackend.swift")
         let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
         XCTAssertTrue(src.contains("onReady") || src.contains("async -> Bool"),
                       "SpeechBackend.start 必须提供就绪信号或改 async")
-        XCTAssertTrue(vm.contains("准备中") || vm.contains("正在准备"),
+        XCTAssertTrue(vm.contains("正在准备"),
                       "启动期 UI 必须显示准备中状态，不能假显示已开启")
+        XCTAssertFalse(vm.contains("consumeFull"),
+                       "严禁使用全文对齐 consumeFull（会把常见词弹到稿子中后段并卡死）")
+        XCTAssertTrue(vm.contains("engine.consume("), "必须走窄窗口增量对齐 consume()")
     }
 
     /// TDD-A3：模型下载进度不得再除以 totalUnitCount

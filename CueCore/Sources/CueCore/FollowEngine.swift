@@ -251,6 +251,7 @@ public final class FollowEngine: @unchecked Sendable {
         snapshots = [(clamped, tracker.lastLength)]
         recentSpeech.removeAll()
         pending.removeAll()
+        stuckUpdates = 0
         appendEvent(.manual, from: old, to: clamped, detail: "手动接管")
     }
 
@@ -265,6 +266,7 @@ public final class FollowEngine: @unchecked Sendable {
         snapshots = [(0, 0)]
         recentSpeech.removeAll()
         pending.removeAll()
+        stuckUpdates = 0
         appendEvent(.reset, from: 0, to: 0, detail: "重置")
     }
 
@@ -469,7 +471,10 @@ public final class FollowEngine: @unchecked Sendable {
                         let better: Bool
                         switch preference {
                         case .highestAvg:
-                            better = !qFound || avg > qAvg
+                            // 就近优先：均分相近（±0.05）时取离当前游标最近的终点，
+                            // 防止窗口内远端常见词组在即兴加字时把游标一口气弹走
+                            better = !qFound || avg > qAvg + 0.05 ||
+                                     (abs(avg - qAvg) <= 0.05 && lo + jj < qEnd)
                         case .mostEvidence:
                             // 证据最多优先；相同证据取更靠后的终点（读到哪里指哪里）
                             better = !qFound || mc > qMatched || (mc == qMatched && lo + jj > qEnd)

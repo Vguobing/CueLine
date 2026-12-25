@@ -13,6 +13,12 @@ final class TDDContractTests: XCTestCase {
     感谢收看，我们下期再见。
     """
 
+    private func tokenIndex(of word: String, in index: ScriptIndex) -> Int {
+        let joined = index.tokens.map { $0.raw }.joined()
+        guard let range = joined.range(of: word) else { return index.tokens.count }
+        return joined.distance(from: joined.startIndex, to: range.lowerBound)
+    }
+
     /// 给定脚本行数与行高，模拟 PrompterViewModel.targetOffset 的公式
     private func targetOffset(cursor: Int, totalTokens: Int, lineCount: Int,
                               lineHeight: CGFloat, panelHeight: CGFloat) -> CGFloat {
@@ -85,5 +91,79 @@ final class TDDContractTests: XCTestCase {
                                        featherFraction: 0.13, maxVelocity: 260, minVelocity: 40)
         }
         XCTAssertGreaterThan(scroller.offset, 5, "目标变化时滚动控制器必须推动 offset")
+    }
+
+    /// TDD-5（核心回归）：逐字念稿，游标必须逐字推进，禁止一次跳到中后段
+    /// 复现用户实测：念「大家好，欢迎来到自动验证环节」时 consumeFull 把游标弹到 76/108
+    func testTDD5_IncrementalFollowNeverJumpsAhead() {
+        let engine = FollowEngine(script: script, params: .balanced)
+        let prefix = "大家好，欢迎来到今天的节目。"
+        let chars = Array(prefix)
+        var cumulative = ""
+        var t = 0.0
+        var prev = 0
+        for i in 0..<chars.count {
+            cumulative += String(chars[i])
+            t += 0.18
+            engine.consume(cumulative: cumulative, at: Date(timeIntervalSinceReferenceDate: t))
+            // 每次增量推进不得超过 5 个 token（绝不全文跳）
+            XCTAssertLessThanOrEqual(engine.cursor - prev, 5,
+                                     "读到「\(cumulative)」时游标从 \(prev) 跳到 \(engine.cursor)，发生全文跳读")
+            prev = engine.cursor
+        }
+        XCTAssertGreaterThan(engine.cursor, 8, "读完第一句后游标应推进到句末附近")
+    }
+
+    /// TDD-6：穿插即兴字句时游标原地等待，不跳不抢跑（SFSpeechRecognizer 累积追加语义）
+    func testTDD6_ImprovHoldsCursorThenResumes() {
+        let engine = FollowEngine(script: script, params: .balanced)
+        // 先读到第一句开头
+        var cumulative = ""
+        var t = 0.0
+        for ch in Array("大家好，欢迎") {
+            cumulative.append(ch)
+            t += 0.18
+            engine.consume(cumulative: cumulative, at: Date(timeIntervalSinceReferenceDate: t))
+        }
+        let cursorBeforeImprov = engine.cursor
+        XCTAssertGreaterThan(cursorBeforeImprov, 0)
+
+        // 即兴加字：累积串继续追加（SF 真实语义，不替换尾部）
+        let improv = "嗯这个那个啊"
+        for ch in Array(improv) {
+            cumulative.append(ch)
+            t += 0.3
+            engine.consume(cumulative: cumulative, at: Date(timeIntervalSinceReferenceDate: t))
+            XCTAssertEqual(engine.cursor, cursorBeforeImprov, "即兴期间（尚未读回原稿）游标必须原地等待")
+        }
+
+        // 说回原稿：逐字推进，最终跟到「来到今天的节目」末尾
+        for ch in Array("来到今天的节目") {
+            cumulative.append(ch)
+            t += 0.3
+            engine.consume(cumulative: cumulative, at: Date(timeIntervalSinceReferenceDate: t))
+        }
+        let idx = ScriptIndex(rawText: script)
+        let target = tokenIndex(of: "节目", in: idx)
+        XCTAssertGreaterThanOrEqual(engine.cursor, target - 3,
+                                    "说回原稿后必须跟到当前朗读位置，不能停在即兴前的 \(cursorBeforeImprov)")
+        XCTAssertLessThanOrEqual(engine.cursor, target + 3,
+                                 "不能越过当前朗读位置跳到更后面")
+    }
+
+    /// TDD-7：takeover / reset 后卡死计数器归零（审查报告 P0-1）
+    func testTDD7_TakeoverAndResetClearStuckCounter() {
+        let engine = FollowEngine(script: script, params: .balanced)
+        // 连续喂 6 次无法匹配的噪声，触发 stuckUpdates >= 4
+        var t = 0.0
+        for i in 1...6 {
+            t += 0.4
+            engine.consumeFull(cumulative: "完全无关的噪声句子第\(i)遍", at: Date(timeIntervalSinceReferenceDate: t))
+        }
+        engine.takeover(cursor: 5, currentCumulative: "")
+        // 接管后喂一个仅匹配开头一两个字、但远处有独特短语的内容，不应因放宽门槛跳飞
+        engine.consumeFull(cumulative: "大家好但是远处有完全无关的东西", at: Date(timeIntervalSinceReferenceDate: t + 0.4))
+        XCTAssertLessThanOrEqual(engine.cursor, 12,
+                                 "手动接管后单调门槛应恢复严格，不能被残留的 stuckUpdates 放开")
     }
 }

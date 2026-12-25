@@ -62,6 +62,10 @@ final class CameraManager: NSObject {
         AudioSessionCoordinator.shared.claimCapture()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("CueLine_\(Int(Date().timeIntervalSince1970)).mov")
+        guard session.isRunning else {
+            statusText = "录制失败：相机尚未就绪，请稍后再试"
+            return
+        }
         movieOutput.startRecording(to: url, recordingDelegate: self)
         isRecording = true
         isPaused = false
@@ -73,10 +77,10 @@ final class CameraManager: NSObject {
         if #available(iOS 18.0, *) {
             if movieOutput.isRecordingPaused {
                 movieOutput.resumeRecording()
-                isPaused = false
+                isPaused = movieOutput.isRecordingPaused
             } else {
                 movieOutput.pauseRecording()
-                isPaused = true
+                isPaused = movieOutput.isRecordingPaused
             }
         } else {
             statusText = "此系统版本不支持暂停录制"
@@ -134,7 +138,8 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
                 PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             } completionHandler: { ok, error in
                 Task { @MainActor in
-                    self.statusText = ok ? "视频已存入相册" : (error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败")
+                    // 成功不打扰；仅失败时上屏提示
+                    if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }
                 }
             }
         }
@@ -166,7 +171,7 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
                     PHAssetChangeRequest.creationRequestForAsset(from: UIImage(data: data)!)
                 } completionHandler: { ok, error in
                     Task { @MainActor in
-                        self.statusText = ok ? "照片已存入相册" : (error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败")
+                        if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }
                     }
                 }
             }

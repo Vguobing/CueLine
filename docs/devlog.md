@@ -5,9 +5,9 @@
 
 ## 环境与签名
 
-- 真机：iPhone 15 Pro Max（UDID `00008130-001929181460001C`，iOS 27.3.1）
+- 真机：iPhone 15 Pro Max（UDID `<YOUR_DEVICE_UDID>`，iOS 27.3.1）
 - 团队 `7BAF5RL593`，Bundle `com.cueline.p7baf5rl593`，免费签名 7 天到期重装
-- 构建流程：`xcodegen generate`（新增文件后必跑）→ `xcodebuild build -project CueLine.xcodeproj -scheme CueLine -destination 'platform=iOS,id=00008130-001929181460001C' -allowProvisioningUpdates`
+- 构建流程：`xcodegen generate`（新增文件后必跑）→ `xcodebuild build -project CueLine.xcodeproj -scheme CueLine -destination 'platform=iOS,id=<YOUR_DEVICE_UDID>' -allowProvisioningUpdates`
 - 端到端验证：`xcrun devicectl device process launch --terminate-existing --console --device <UDID> com.cueline.p7baf5rl593 -- -voiceTestAuto -voiceFeedFile`（参数须 `--` 分隔；手机须解锁亮屏）
 - 崩溃取证：`xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs`
 

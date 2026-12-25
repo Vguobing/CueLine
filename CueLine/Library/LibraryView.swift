@@ -66,6 +66,18 @@ struct LibraryView: View {
                                 .lineLimit(1)
                         }
                         Spacer()
+                        // 明确的「使用脚本」入口：一键设为当前提词稿并切到提词页
+                        Button {
+                            lastScriptID = item.id.uuidString
+                            NotificationCenter.default.post(name: .cuelineSwitchToPrompter, object: nil)
+                        } label: {
+                            Label("使用脚本", systemImage: "play.rectangle")
+                                .labelStyle(.iconOnly)
+                                .font(.body)
+                                .foregroundStyle(.green)
+                                .frame(width: 40, height: 44)
+                        }
+                        .buttonStyle(.borderless)
                         // 可见的编辑按钮（编辑不再藏在左滑手势里）
                         Button {
                             editingItem = item
@@ -74,7 +86,7 @@ struct LibraryView: View {
                                 .labelStyle(.iconOnly)
                                 .font(.body)
                                 .foregroundStyle(.blue)
-                                .frame(width: 44, height: 44)
+                                .frame(width: 40, height: 44)
                         }
                         .buttonStyle(.borderless)
                     }

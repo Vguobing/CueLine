@@ -25,10 +25,15 @@ struct TeleprompterCanvas: View {
                     .padding(.horizontal, 4)
                     .offset(y: CGFloat(cursorLine) * lh + lh * 0.14 - vm.scroller.offset)
             }
+            // 窗口化渲染：只绘制可视区 ±10 行，长稿不卡顿（P0-2）
             VStack(alignment: .leading, spacing: 0) {
-                if let br {
-                    ForEach(Array(br.lines.enumerated()), id: \.offset) { lineIndex, tokens in
-                        Text(styledLineText(br: br, lineIndex: lineIndex, tokens: tokens,
+                if let br, !br.lines.isEmpty {
+                    let visibleHeight = vm.panelSize.height - 29
+                    let first = max(0, Int(vm.scroller.offset / lh) - 10)
+                    let last = min(br.lines.count - 1,
+                                   Int((vm.scroller.offset + visibleHeight) / lh) + 10)
+                    ForEach(first...last, id: \.self) { lineIndex in
+                        Text(styledLineText(br: br, lineIndex: lineIndex, tokens: br.lines[lineIndex],
                                             lineIsAnchor: showAnchor && lineIndex == cursorLine))
                             .font(.system(size: vm.fontSize, weight: .semibold))
                             .lineSpacing(0)
