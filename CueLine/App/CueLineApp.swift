@@ -7,6 +7,20 @@ extension Notification.Name {
 
 @main
 struct CueLineApp: App {
+    init() {
+        #if DEBUG
+        // UI 测试卫生：`-resetSettings` 启动参数把 12 个 @AppStorage 设置键还原为默认值
+        // （XCUITest 拖滑杆落点有偏差，无法精确拖回默认档；仅 DEBUG 生效）
+        if CommandLine.arguments.contains("-resetSettings") {
+            for key in ["fontSize", "lineHeightRatio", "textMargin", "textAlign", "featherFraction",
+                        "readLineFraction", "autoSpeed", "panelOpacity", "panelHeightLevel",
+                        "panelTopOffset", "mirrorH", "mirrorV"] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

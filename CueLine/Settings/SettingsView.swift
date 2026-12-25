@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// 设置页：显示排版、固定速度、镜像、关于与隐私（PRD 3.1）
-/// （注：「参数预设 稳妥/均衡/紧贴」随旧 FollowEngine.consume 一起退役——Phase 4 删死代码后已无消费方，故移除该设置项。）
+/// 设置页：显示排版、固定速度、镜像、版本与更新（PRD 3.1）
+/// （注：「参数预设 稳妥/均衡/紧贴」随旧 FollowEngine.consume 一起退役——Phase 4 删死代码后已无消费方，故移除该设置项。
+///  用户要求清理的「关于与隐私 / 开源致谢」已从界面移除；开源归属文字保留在仓库 THIRD-PARTY-NOTICES.md。）
 struct SettingsView: View {
     /// 当前版本号（从构建配置注入的 Info.plist 读取）
     private var MARKETING_VERSION: String {
@@ -84,14 +85,6 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("关于与隐私") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("脚本对齐与滚动完全在设备本地完成，无账号、无遥测、不上传稿件或录音；语音识别仅使用设备端模型，录音不会发送到服务器。")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("开源致谢：open-prompter、Cue、promptpad（MIT）。")
-                            .font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
             }
             .navigationTitle("设置")
         }

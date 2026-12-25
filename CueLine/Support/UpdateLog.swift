@@ -11,6 +11,10 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.3.1", date: "2026-12-26", items: [
+            "全新 App 图标：深色提词框 + 青绿高亮行（主屏幕与设置页生效）",
+            "设置页精简：移除关于与隐私段落与开源致谢",
+        ]),
         UpdateEntry(version: "V0.3.0", date: "2026-12-26", items: [
             "设置接线：滚动柔缓度真接到跟读弹簧；新增锚点位置滑杆（35%–70%）；镜像开关改设置即时生效；移除空转的参数预设",
             "稳定性：修复语音开关竞态；识别启动连续失败 4 次后停止重试并提示；录制暂停不计时；音频会话不再泄漏；录制完成输出音量 RMS 日志",

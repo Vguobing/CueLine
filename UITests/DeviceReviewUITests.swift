@@ -331,14 +331,18 @@ final class DeviceReviewUITests: XCTestCase {
             print("[J8] 水平镜像开关未找到")
         }
 
-        // 恢复默认：柔缓度 0.13 → 归一化 (0.13−0.06)/(0.5−0.06) ≈ 0.16；锚点 0.56 → (0.56−0.35)/(0.70−0.35) = 0.60
-        app.swipeDown()
+        // 恢复默认：XCUITest 滑杆拖动落点有偏差（实测拖 0.60 落在 41%），改用 DEBUG 启动参数确定性还原
+        app.terminate()
+        app.launchArguments = ["-resetSettings"]
+        app.launch()
+        app.launchArguments = []
+        let settingsTab2 = app.tabBars.buttons["设置"].firstMatch
+        XCTAssertTrue(settingsTab2.waitForExistence(timeout: 10), "重置后设置标签不存在")
+        settingsTab2.tap()
         sleep(1)
-        feather.adjust(toNormalizedSliderPosition: 0.16)
-        sleep(1)
-        anchor.adjust(toNormalizedSliderPosition: 0.60)
         sleep(1)
         attach("J8_设置恢复默认")
+        print("[J8] 恢复默认后 锚点56%? \(app.staticTexts["56%"].exists) 柔缓13%? \(app.staticTexts["13%"].exists)")
 
         app.tabBars.buttons["提词"].firstMatch.tap()
         sleep(2)

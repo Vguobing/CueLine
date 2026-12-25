@@ -12,6 +12,7 @@
 		25B796F013772DE565F059E4 /* testread.aiff in Resources */ = {isa = PBXBuildFile; fileRef = 91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */; };
 		287B9ED9D1F27697A1E4D16D /* QCamReviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF678F488AFB64EDB17213D9 /* QCamReviewUITests.swift */; };
 		31188B25A6D8C85209A98519 /* CueLineUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3D7A1DE77E1C0397310249 /* CueLineUITests.swift */; };
+		42ADC1FA9879BA0551868EF8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F37E66451278D3FFE24FAC6C /* Assets.xcassets */; };
 		4C835EC8676EB02E226C4077 /* ScriptItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C215046BC5D168C4F5B4F34D /* ScriptItem.swift */; };
 		55EC4EB36FCBE03AD590EE69 /* DeviceReviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61A56E46513F22E5E14E166 /* DeviceReviewUITests.swift */; };
 		57FE86759BC1731E07589B1A /* CameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C96803237B112BF97E1A506 /* CameraManager.swift */; };
@@ -65,6 +66,7 @@
 		E8C63C02028C448C9E08478A /* CueCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CueCore; path = CueCore; sourceTree = SOURCE_ROOT; };
 		EFED4F7DBA466981496DE44E /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTestHarness.swift; sourceTree = "<group>"; };
+		F37E66451278D3FFE24FAC6C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F7E8C77E4997F4CDD577408E /* UpdateLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateLog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -122,6 +124,7 @@
 		4D777CD21EEACF32AF1B9B1C /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				F37E66451278D3FFE24FAC6C /* Assets.xcassets */,
 				91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */,
 			);
 			path = Resources;
@@ -295,6 +298,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				42ADC1FA9879BA0551868EF8 /* Assets.xcassets in Resources */,
 				25B796F013772DE565F059E4 /* testread.aiff in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -351,9 +355,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -369,7 +374,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
@@ -456,9 +461,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -474,7 +480,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
