@@ -1,8 +1,16 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import UIKit
 
 /// 稿件库（F-01/F-02：新建、编辑、删除、搜索、导入 .txt / .md）
+///
+/// 交互定稿（V0.0.047 稿件库重做）：
+/// - 一行一个主操作：点整行 = 用这篇稿子进入提词页（沿用 lastScriptID + .cuelineSwitchToPrompter）；
+///   行内不再嵌独立小按钮（旧版行尾铅笔按钮吃掉整行右侧 16%，还容易吞点击）
+/// - 按压立即有反馈：高亮 + 轻微缩放（ScriptRowButtonStyle）+ 轻触感（UIImpactFeedbackGenerator .light）
+/// - 编辑 / 删除：左滑 actions（编辑蓝 / 删除红 destructive），长按 contextMenu 作为补充入口
+/// - 空库、搜索无结果都有空态
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \ScriptItem.updatedAt, order: .reverse) private var scripts: [ScriptItem]
@@ -10,7 +18,22 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var showImporter = false
     @State private var importError: String?
-    @State private var editingItem: ScriptItem?
+    @State private var editorRoute: EditorRoute?
+
+    /// 编辑器 sheet 的目标：区分「新建草稿」（取消 / 下滑关闭要删掉空壳）与已有稿件
+    private struct EditorRoute: Identifiable {
+        let item: ScriptItem
+        let isNew: Bool
+        var id: UUID { item.id }
+    }
+
+    /// 可导入类型：.txt / .md 都 conform 到 .plainText（.md = net.daringfireball.markdown），
+    /// 这里再显式补一次 .md 兜底；不放 .text（它会把 .rtf 等富文本也放进选择器，读出来是标记源码）。
+    private static let importTypes: [UTType] = {
+        var types: [UTType] = [.plainText]
+        if let md = UTType(filenameExtension: "md"), !types.contains(md) { types.append(md) }
+        return types
+    }()
 
     var body: some View {
         NavigationStack {
@@ -21,12 +44,24 @@ struct LibraryView: View {
                         systemImage: "doc.text",
                         description: Text("点右上角 + 新建或导入")
                     )
+                } else if filtered.isEmpty {
+                    // 搜索无结果也要有空态（旧版直接渲染空 List，像「点了没动静」）
+                    ContentUnavailableView(
+                        "没有匹配的稿件",
+                        systemImage: "magnifyingglass",
+                        description: Text("换个关键词试试")
+                    )
                 } else {
                     scriptList
                 }
             }
             .navigationTitle("稿件库")
-            .searchable(text: $searchText, prompt: "搜索稿件")
+            // 旧版默认 placement 在 iOS 26/27 上把搜索框藏在「下拉才出现」里，改为常驻显示
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "搜索稿件"
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -35,77 +70,101 @@ struct LibraryView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("新建或导入")
+                    .accessibilityIdentifier("libraryAddMenu")
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.text, .plainText], allowsMultipleSelection: false) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: Self.importTypes, allowsMultipleSelection: false) { result in
                 handleImport(result)
             }
-            .alert("导入失败", isPresented: .init(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            .alert("导入失败", isPresented: Binding(
+                get: { importError != nil },
+                set: { if !$0 { importError = nil } }
+            )) {
                 Button("好", role: .cancel) {}
-            } message: { Text(importError ?? "") }
-            .sheet(item: $editingItem) { item in ScriptEditorView(item: item) }
+            } message: {
+                Text(importError ?? "")
+            }
+            .sheet(item: $editorRoute) { route in
+                ScriptEditorView(item: route.item, isNew: route.isNew)
+            }
         }
     }
 
     private var filtered: [ScriptItem] {
-        searchText.isEmpty ? scripts : scripts.filter {
-            $0.title.localizedCaseInsensitiveContains(searchText) ||
-            $0.content.localizedCaseInsensitiveContains(searchText)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return scripts }
+        return scripts.filter {
+            $0.title.localizedCaseInsensitiveContains(query) ||
+            $0.content.localizedCaseInsensitiveContains(query)
         }
     }
 
     private var scriptList: some View {
         List {
             ForEach(filtered) { item in
-                HStack(spacing: 0) {
-                    // 行主体 = 「使用脚本」：一键设为当前提词稿并切到提词页
-                    Button {
-                        lastScriptID = item.id.uuidString
-                        NotificationCenter.default.post(name: .cuelineSwitchToPrompter, object: nil)
+                // 整行就是唯一主操作：按钮里不再嵌按钮
+                Button {
+                    openInPrompter(item)
+                } label: {
+                    ScriptRowLabel(item: item)
+                }
+                .buttonStyle(ScriptRowButtonStyle())
+                .accessibilityIdentifier("scriptRow")
+                .accessibilityHint("进入提词页")
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        delete(item)
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).font(.headline).foregroundStyle(.primary)
-                                Text(item.content.prefix(40).replacingOccurrences(of: "\n", with: " ") + (item.content.count > 40 ? "…" : ""))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "play.rectangle")
-                                .font(.body)
-                                .foregroundStyle(.green)
-                        }
-                        .contentShape(Rectangle())
+                        Label("删除", systemImage: "trash")
                     }
-                    .buttonStyle(.plain)
-                    // 可见的编辑按钮（编辑不再藏在左滑手势里）
                     Button {
-                        editingItem = item
+                        edit(item)
                     } label: {
                         Label("编辑", systemImage: "square.and.pencil")
-                            .labelStyle(.iconOnly)
-                            .font(.body)
-                            .foregroundStyle(.blue)
-                            .frame(width: 40, height: 44)
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("edit_\(item.title)")
+                    .tint(.blue)
                 }
-                .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) { delete(item) } label: { Label("删除", systemImage: "trash") }
+                .contextMenu {
+                    Button {
+                        edit(item)
+                    } label: {
+                        Label("编辑", systemImage: "square.and.pencil")
+                    }
+                    Button(role: .destructive) {
+                        delete(item)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
                 }
             }
         }
     }
 
+    /// 主操作：设为当前提词稿并切到提词 Tab（轻触感；按压高亮 / 缩放由 ButtonStyle 负责）
+    private func openInPrompter(_ item: ScriptItem) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        lastScriptID = item.id.uuidString
+        NotificationCenter.default.post(name: .cuelineSwitchToPrompter, object: nil)
+    }
+
     private func addNew() {
-        let item = ScriptItem(title: "未命名稿件", content: "")
+        // 先插草稿再进编辑器；取消 / 下滑关闭时由 ScriptEditorView 把草稿删掉（不留「未命名稿件」空壳）
+        let item = ScriptItem(title: "", content: "")
         context.insert(item)
-        editingItem = item
+        editorRoute = EditorRoute(item: item, isNew: true)
+    }
+
+    private func edit(_ item: ScriptItem) {
+        editorRoute = EditorRoute(item: item, isNew: false)
     }
 
     private func delete(_ item: ScriptItem) {
+        // 删的是正在提词的稿子：清掉 lastScriptID，提词 Tab 自动回落「选择一篇稿件开始提词」列表
+        if lastScriptID == item.id.uuidString { lastScriptID = "" }
         context.delete(item)
+        // 显式落盘：SwiftData 自动保存要等 App 退后台才触发，被系统杀掉前可能丢删除（实测）
+        try? context.save()
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {
@@ -121,20 +180,134 @@ struct LibraryView: View {
                 let name = url.deletingPathExtension().lastPathComponent
                 let item = ScriptItem(title: name, content: raw)
                 context.insert(item)
+                do {
+                    try context.save()
+                } catch {
+                    context.delete(item)
+                    importError = "无法保存稿件：\(error.localizedDescription)"
+                }
             } catch {
                 importError = "无法读取文件：\(error.localizedDescription)"
             }
         }
     }
 
-    /// 编码自动识别：UTF-8 → UTF-16 → GBK 兜底（F-02）
+    /// 编码自动识别（F-02）：BOM → 无 BOM UTF-16 → UTF-8 → GB18030（GBK 超集）；
+    /// 都解不开就抛错（旧版返回「(无法识别的编码)」把乱码静默导入成稿件）。
+    /// 注意：Foundation 的 `.utf16` 解码极宽松（GBK 字节也能解成韩文乱码），
+    /// 无脑放进候选会让 GBK 永远轮不到，所以必须先按 BOM / NUL 分布判断。
     private func readText(from url: URL) throws -> String {
         let data = try Data(contentsOf: url)
-        let encodings: [String.Encoding] = [.utf8, .utf16, .utf16LittleEndian, .utf16BigEndian]
-        for enc in encodings {
-            if let s = String(data: data, encoding: enc) { return s }
+        if let text = Self.decode(data) { return text }
+        throw ImportEncodingError.unsupported
+    }
+
+    private enum ImportEncodingError: LocalizedError {
+        case unsupported
+        var errorDescription: String? { "无法识别的文件编码（支持 UTF-8 / UTF-16 / GBK）" }
+    }
+
+    private static let gb18030 = String.Encoding(
+        rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)
+        )
+    )
+
+    /// 纯函数：字节 → 文本（无副作用，便于独立验证）
+    static func decode(_ data: Data) -> String? {
+        if data.isEmpty { return "" }
+        // 1) BOM 优先
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+            return String(data: data.dropFirst(3), encoding: .utf8)
         }
-        let gbk = String(data: data, encoding: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))))
-        return gbk ?? "(无法识别的编码)"
+        if data.starts(with: [0xFF, 0xFE]) {
+            return String(data: data.dropFirst(2), encoding: .utf16LittleEndian)
+        }
+        if data.starts(with: [0xFE, 0xFF]) {
+            return String(data: data.dropFirst(2), encoding: .utf16BigEndian)
+        }
+        // 2) 无 BOM 的 UTF-16：ASCII 为主时每隔一个字节是 0x00
+        if let utf16 = decodeBOMLessUTF16(data) { return utf16 }
+        // 3) UTF-8（非法序列返回 nil，严格）
+        if let s = String(data: data, encoding: .utf8) { return s }
+        // 4) GB18030（GBK 超集）兜底；非法字节序列返回 nil
+        return String(data: data, encoding: gb18030)
+    }
+
+    /// 无 BOM 的 UTF-16 粗判：采样前 4KB，看偶数 / 奇数位置上的 0x00 哪边占多数
+    private static func decodeBOMLessUTF16(_ data: Data) -> String? {
+        guard data.count >= 2, data.count % 2 == 0 else { return nil }
+        let sample = data.prefix(4096)
+        var evenZero = 0
+        var oddZero = 0
+        var index = 0
+        for byte in sample {
+            if byte == 0 {
+                if index % 2 == 0 { evenZero += 1 } else { oddZero += 1 }
+            }
+            index += 1
+        }
+        let pairs = sample.count / 2
+        guard pairs > 0 else { return nil }
+        // UTF-16LE：ASCII 字符低字节在前，0x00 落在奇数位；UTF-16BE 反之
+        if oddZero * 2 >= pairs && oddZero > evenZero * 4 {
+            return String(data: data, encoding: .utf16LittleEndian)
+        }
+        if evenZero * 2 >= pairs && evenZero > oddZero * 4 {
+            return String(data: data, encoding: .utf16BigEndian)
+        }
+        return nil
+    }
+}
+
+/// 稿件行内容：标题 + 约 40 字单行预览 + 尾部引导（chevron）
+private struct ScriptRowLabel: View {
+    let item: ScriptItem
+
+    /// 预览：换行压成空格、去掉空行，最多 40 字后加省略号；空稿显示「暂无内容」
+    private var preview: String {
+        let flat = item.content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !flat.isEmpty else { return "暂无内容" }
+        return flat.count > 40 ? String(flat.prefix(40)) + "…" : flat
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(preview)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+/// 整行按压反馈：高亮 + 轻微缩放。
+/// 旧版 `.buttonStyle(.plain)` 按下去没有任何视觉变化，用户会觉得「点了没动静、不丝滑」。
+private struct ScriptRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(configuration.isPressed ? Color.accentColor.opacity(0.14) : Color.clear)
+            )
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
