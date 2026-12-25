@@ -76,9 +76,10 @@ final class PrompterViewModel {
 
     // MARK: 浮窗（QCam 式）
     var panelSize: CGSize = CGSize(width: 340, height: 280)
-    /// 浮窗顶部距提词区顶部的距离（原生 padding 定位，拖把手调节）
+    /// 浮窗二维定位（原生 padding：上 + 左，拖把手调节，无障碍框=视觉框）
     var panelTopPadding: CGFloat = 24
-    var panelDragBase: CGFloat?
+    var panelLeadingPadding: CGFloat = 24
+    var panelDragBase: CGSize?
     var panelPlaced = false
 
     private(set) var diagnostics: DiagnosticsSnapshot?
@@ -102,6 +103,7 @@ final class PrompterViewModel {
         panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
         if !panelPlaced {
             panelTopPadding = size.height * 0.10
+            panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
             panelPlaced = true
         }
         rebuildBreakResult()
@@ -117,12 +119,16 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 拖把手上下移动浮窗（浮窗组 = 提词框 + 工具胶囊）
+    /// 拖把手二维移动浮窗（浮窗组 = 提词框 + 工具胶囊）
     func movePanel(by translation: CGSize) {
-        if panelDragBase == nil { panelDragBase = panelTopPadding }
+        if panelDragBase == nil {
+            panelDragBase = CGSize(width: panelLeadingPadding, height: panelTopPadding)
+        }
         guard let base = panelDragBase else { return }
+        let maxX = max(0, viewportSize.width - panelSize.width)
         let maxY = max(0, viewportSize.height - panelSize.height - 40)
-        panelTopPadding = max(0, min(maxY, base + translation.height))
+        panelLeadingPadding = max(0, min(maxX, base.width + translation.width))
+        panelTopPadding = max(0, min(maxY, base.height + translation.height))
     }
 
     func applyFontSize() {

@@ -42,17 +42,21 @@ enum VoiceTestHarness {
         vm.startVoice()
     }
 
-    static func autoRecordIfNeeded(_ camera: CameraManager) {
+    static func autoRecordIfNeeded(_ camera: CameraManager, vm: PrompterViewModel? = nil) {
         guard isRecordTest else { return }
         // 只在验证会话里触发一次
         guard ProcessInfo.processInfo.arguments.contains("-voiceTestAuto") else { return }
         Task {
             try? await Task.sleep(for: .seconds(3))
-            print("[CueLine-VERIFY] 自动录制开始")
+            let cursorAtStart = vm?.engine.cursor ?? -1
+            print("[CueLine-VERIFY] 自动录制开始（游标起点 \(cursorAtStart)）")
             camera.startRecording()
             try? await Task.sleep(for: .seconds(12))
+            let cursorAtEnd = vm?.engine.cursor ?? -1
             camera.stopRecording()
-            print("[CueLine-VERIFY] 自动录制停止")
+            // 共存断言：录制期间游标推进 ≥1 = 录制与识别共享麦克风 OK
+            let coexistOK = cursorAtEnd > cursorAtStart
+            print("[CueLine-VERIFY] 共存断言: 游标 \(cursorAtStart)→\(cursorAtEnd) \(coexistOK ? "✅ 录制与识别共存 OK" : "❌ 录制期间游标停住（排查 AudioSessionCoordinator / 相机会话抢麦克风）")")
         }
     }
 

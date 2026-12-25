@@ -132,9 +132,10 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // 提词浮窗（原生 padding 布局定位：无障碍框=视觉框=点击框，三者合一）
+                // 提词浮窗（原生 padding 二维定位：无障碍框=视觉框=点击框，三者合一）
                 TeleprompterPanel(vm: vm)
                     .padding(.top, vm.panelTopPadding)
+                    .padding(.leading, vm.panelLeadingPadding)
 
                 // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
                 if vm.showDiagnostics {
@@ -142,15 +143,6 @@ struct PrompterView: View {
                         .frame(width: geo.size.width - 40)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.85)))
                 }
-
-                // 状态提示 Toast
-                #if DEBUG
-                Text("CUR \(vm.engine.cursor)/\(vm.scriptIndex.tokens.count) OFF \(Int(vm.scroller.offset)) RUN \(vm.isRunning) MODE \(vm.mode.rawValue) STATE \(vm.state.rawValue)")
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(.yellow)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    #endif
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
@@ -159,7 +151,7 @@ struct PrompterView: View {
                 VoiceModelPreheater.shared.preheatIfNeeded()
                 #if DEBUG
                 VoiceTestHarness.autoStartIfNeeded(vm)
-                VoiceTestHarness.autoRecordIfNeeded(camera)
+                VoiceTestHarness.autoRecordIfNeeded(camera, vm: vm)
                 #endif
             }
             .onChange(of: geo.size) { _, newSize in vm.updateLayout(size: newSize) }
@@ -317,7 +309,11 @@ struct TeleprompterPanel: View {
         .frame(width: vm.panelSize.width, height: vm.panelSize.height)
         .background(
             RoundedRectangle(cornerRadius: 24)
-                .fill(Color.black.opacity(0.55))
+                .fill(Color.black.opacity(0.85)) // 加实底色：相机不可用（纯黑）时框依然可见
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1.5) // 可见描边：框的边界一眼可辨
         )
         .clipped() // 整个面板整体裁剪（双保险）
     }

@@ -11,6 +11,12 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.029", date: "2026-12-25", items: [
+            "浮窗可见性：面板加实底背景与描边，相机不可用时框依然清晰可见（治「文字溢出」观感的根）",
+            "录制与跟读共存：真机自动录制+音频喂入组合验证，共存断言日志上线",
+            "浮窗拖动回归：恢复上下+左右二维自由拖动（重构时丢失的横向移动已补回）",
+            "设置页版本号修正：移除硬编码旧版本号，改为动态读取当前版本",
+        ]),
         UpdateEntry(version: "V0.0.028", date: "2026-12-25", items: [
             "修复 Release 构建失败：VoiceTestHarness 两处引用补上 #if DEBUG 保护（此前只有 Debug 能编译）",
             "修复「8 秒单调保持期」实际未生效：保持期检查真正接入 consume() 路径，手动跳转后不再被重锚定拉回",
