@@ -30,7 +30,6 @@ final class PrompterViewModel {
     var showDiagnostics = false
     var statusMessage = ""
     var isEngineActive = false // 语音后端是否已启动
-    var isDragging = false     // 手指是否正拖动稿件
     var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
     var permissionDenied = false // 权限被拒时显示「去设置」按钮
 
@@ -54,6 +53,12 @@ final class PrompterViewModel {
     private(set) var viewportSize: CGSize = .zero
     var lineHeight: CGFloat { fontSize * 1.7 }
 
+    // MARK: 浮窗（QCam 式）
+    var panelSize: CGSize = CGSize(width: 320, height: 240)
+    var panelCenter: CGPoint = CGPoint(x: 200, y: 300)
+    var panelDragBase: CGPoint?
+    var panelPlaced = false
+
     private(set) var diagnostics: DiagnosticsSnapshot?
 
     init(script: ScriptItem, preset: String) {
@@ -65,10 +70,25 @@ final class PrompterViewModel {
     // MARK: - 布局
 
     func updateLayout(size: CGSize) {
-        guard size != viewportSize || breakResult == nil else { return }
         viewportSize = size
+        // 浮窗尺寸与默认位置（只在首次放置时设定，用户拖过后不再打扰）
+        panelSize = CGSize(width: min(size.width * 0.80, 440), height: min(size.height * 0.34, 320))
+        if !panelPlaced {
+            panelCenter = CGPoint(x: size.width / 2, y: size.height * 0.30)
+            panelPlaced = true
+        }
         rebuildBreakResult()
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
         lastTickDate = nil
+    }
+
+    /// 拖把手移动浮窗
+    func movePanel(by translation: CGSize) {
+        if panelDragBase == nil { panelDragBase = panelCenter }
+        guard let base = panelDragBase else { return }
+        let x = max(panelSize.width / 2 + 8, min(viewportSize.width - panelSize.width / 2 - 8, base.x + translation.width))
+        let y = max(panelSize.height / 2 + 52, min(viewportSize.height - panelSize.height / 2 - 16, base.y + translation.height))
+        panelCenter = CGPoint(x: x, y: y)
     }
 
     func applyFontSize() {
@@ -81,7 +101,7 @@ final class PrompterViewModel {
     private func rebuildBreakResult() {
         let font = UIFont.systemFont(ofSize: fontSize)
         breakResult = LineBreaker.breakLines(script: scriptIndex, font: font,
-                                             maxWidth: max(1, viewportSize.width - 32))
+                                             maxWidth: max(1, panelSize.width - 32))
     }
 
     func changePreset(_ preset: String) {
@@ -89,20 +109,19 @@ final class PrompterViewModel {
     }
 
     var contentHeight: CGFloat {
-        CGFloat(breakResult?.lines.count ?? 1) * lineHeight + 80
+        CGFloat(breakResult?.lines.count ?? 1) * lineHeight + 24
     }
 
     func maxOffset() -> CGFloat {
-        max(0, contentHeight - viewportSize.height + 40)
+        max(0, contentHeight - panelSize.height + 40)
     }
 
-    /// 游标 → 滚动目标：让当前阅读行贴住 READ 线
+    /// 游标 → 滚动目标：让当前阅读行停在浮窗竖直居中处
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
         let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        let readY = viewportSize.height * readLineFraction
-        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readY)
+        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - panelSize.height / 2)
     }
 
     // MARK: - 每帧驱动（TimelineView 调用）
@@ -203,8 +222,8 @@ final class PrompterViewModel {
         }
         let onLevel: @MainActor (Float) -> Void = { [weak self] peak in
             guard let self else { return }
-            // 平滑：快速上升、缓慢衰减，读起来像真实音量条
-            self.micLevel = max(peak, self.micLevel * 0.82)
+            // 增益 ×4 + 平滑：正常说话时音量条明显跳动
+            self.micLevel = max(min(1, peak * 4), self.micLevel * 0.9)
         }
         let onError: @MainActor (String) -> Void = { [weak self] msg in self?.handleError(msg) }
         let onUnavailable: @MainActor () -> Void = { [weak self] in
@@ -314,13 +333,29 @@ final class PrompterViewModel {
     // MARK: - 手动接管 / 跳转
 
     private var dragBaseOffset: CGFloat = 0
+    private var dragMagnitude: CGFloat = 0
+    private var isDragging = false
+
+    /// DragGesture.onChanged 首次触发时记录基准
+    func dragStartedIfNeeded() {
+        guard !isDragging else { return }
+        isDragging = true
+        dragStarted()
+    }
+
+    func dragFinishedIfNeeded() {
+        guard isDragging else { return }
+        isDragging = false
+        dragEnded()
+    }
 
     func dragStarted() {
         dragBaseOffset = scroller.offset
-        if mode == .fixed { isRunning = false }
+        dragMagnitude = 0
     }
 
     func dragChanged(_ translation: CGSize) {
+        dragMagnitude = max(dragMagnitude, abs(translation.height))
         scroller.beginUserHold()
         scroller.seek(to: dragBaseOffset - translation.height, maxOffset: maxOffset())
     }
@@ -328,10 +363,11 @@ final class PrompterViewModel {
     func dragEnded() {
         scroller.endUserHold()
         lastTickDate = nil
+        // 防误触：拖动距离太小（轻点/手抖）不算「换位置」
+        guard dragMagnitude >= 24 else { return }
         guard let br = breakResult, !br.lines.isEmpty else { return }
         // 松手后语音追踪从新位置续接（PRD F-05）
-        let readY = viewportSize.height * readLineFraction
-        let line = max(0, min(Int((scroller.offset + readY) / lineHeight), br.lines.count - 1))
+        let line = max(0, min(Int((scroller.offset + panelSize.height / 2) / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         state = .following

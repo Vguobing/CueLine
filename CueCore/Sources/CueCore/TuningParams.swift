@@ -25,9 +25,9 @@ public struct TuningParams: Sendable {
     public var resumeMinTokens: Int = 3            // 等待态（滞回）：需更强证据才允许重新接上，防常用词巧合抢跑
     public var resumeMinMatchRatio: Double = 0.8   // 等待态：重新接上的匹配占比门槛
     public var silenceFreezeSeconds: Double = 1.2  // 静音冻结兜底（只显示状态，永不推进）
-    public var reanchorAfterSeconds: Double = 1.5  // 持续说话但无匹配多久后尝试重锚定
-    public var reanchorWindowBack: Int = 60        // 重锚定回看窗口
-    public var reanchorWindowForward: Int = 600    // 重锚定前看窗口（跳读一大段）
+    public var reanchorAfterSeconds: Double = 1.2  // 持续说话但无匹配多久后尝试重锚定
+    public var reanchorWindowBack: Int = 100000    // 重锚定回看窗口（默认全文：手指滑动误改位置后开口读稿能自动找回）
+    public var reanchorWindowForward: Int = 100000 // 重锚定前看窗口（全文搜索 + 唯一性保护防误跳）
     public var reanchorMinTokens: Int = 5          // 特征短语最短长度
     public var reanchorUniqueMargin: Int = 2       // 唯一性判定：最优比次优多出的 token 数
     public var maxDPInputs: Int = 400              // 单次对齐的语音 token 上限
