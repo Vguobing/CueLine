@@ -27,6 +27,8 @@ final class PrompterViewModel {
     var scrollOffset: CGFloat = 0
     /// 滚动驱动定时器：替代 TimelineView(.periodic)（其每 16ms 重建 content 会打断拖动手势）
     private var tickTimer: Timer?
+    /// 稿子拼音键数组（FollowMatcher 对齐用，init/reload 时算一次）
+    private var scriptKeys: [String] = []
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -93,6 +95,7 @@ final class PrompterViewModel {
         self.script = script
         self.scriptIndex = ScriptIndex(rawText: script.content)
         self.engine = FollowEngine(script: script.content, params: TuningParams.preset(named: preset))
+        self.scriptKeys = FollowMatcher.keys(script.content)
     }
 
     // MARK: - 布局
@@ -432,7 +435,13 @@ final class PrompterViewModel {
     /// 识别累积串 → 引擎窄窗口增量对齐（禁止全文搜索）
     private func handleCumulative(_ text: String) {
         lastCumulative = text
-        engine.consume(cumulative: text, at: Date())
+        // 极简 FollowMatcher 对齐（替换复杂 FollowEngine.consume）：行为简单可预测，
+        // 插话「原地等待」是隐式的（对不上就不推进）
+        let heard = FollowMatcher.keys(text)
+        let newCursor = FollowMatcher.follow(cursor: engine.cursor, script: scriptKeys, heard: heard)
+        if newCursor != engine.cursor {
+            engine.setCursor(newCursor)
+        }
         // 节流：每 0.6s 最多一条，避免刷屏
         let now = Date()
         if now.timeIntervalSince(lastRecognitionLog) >= 0.6 {
@@ -553,6 +562,7 @@ final class PrompterViewModel {
     func reloadScript() {
         scriptIndex = ScriptIndex(rawText: script.content)
         engine = FollowEngine(script: script.content, params: engine.params)
+        scriptKeys = FollowMatcher.keys(script.content)
         breakResult = nil
         reset()
         if viewportSize != .zero {

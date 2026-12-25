@@ -277,6 +277,19 @@ public final class FollowEngine: @unchecked Sendable {
         appendEvent(.manual, from: old, to: clamped, detail: "手动接管")
     }
 
+    /// 直接设置游标（FollowMatcher 路径用：只推进光标，不带 tracker/快照等副作用）
+    public func setCursor(_ newCursor: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        let clamped = max(0, min(newCursor, script.tokens.count))
+        let old = cursor
+        cursor = clamped
+        state = clamped >= script.tokens.count ? .finished : .following
+        waitingSince = nil
+        lastAdvanceAt = Date()
+        appendEvent(.advance, from: old, to: clamped, detail: "FollowMatcher 推进")
+    }
+
     /// 重置到稿件开头
     public func reset() {
         lock.lock()

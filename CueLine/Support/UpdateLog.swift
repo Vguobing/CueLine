@@ -11,6 +11,11 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.032", date: "2026-12-26", items: [
+            "★ 跟读对齐换引擎：弃用复杂 FollowEngine.consume（500 行 DP 对齐），改用极简 FollowMatcher（拼音键+局部匹配+单调前进+跳段），行为简单可预测",
+            "FollowMatcher 5 条行为测试全过（正常跟/插话等待/跳段找回/噪声不动/拼音键）",
+            "保留 FollowEngine 供手动跳转与诊断，只换识别对齐这条路径",
+        ]),
         UpdateEntry(version: "V0.0.031", date: "2026-12-26", items: [
             "修复滑动「倒回」：轻滑不再被跟读拉回（去掉 24pt 阈值 + 松手精确对齐游标位置）",
             "浮窗可上移到靠近前置摄像头（去掉 Toast 固定占位行，改悬浮，眼神不飘）",
