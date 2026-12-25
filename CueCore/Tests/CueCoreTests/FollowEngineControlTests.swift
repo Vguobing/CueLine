@@ -2,7 +2,7 @@ import XCTest
 @testable import CueCore
 
 /// Phase 4 清理后，FollowEngine 仍在用的控制/诊断接口行为测试：
-/// setCursor / takeover / reset / diagnostics / params。
+/// setCursor / takeover / reset / diagnostics / 静音冻结阈值。
 /// （旧的 consume/consumeFull 旧 DP 对齐测试已随实现删除。）
 final class FollowEngineControlTests: XCTestCase {
 
@@ -131,17 +131,17 @@ final class FollowEngineControlTests: XCTestCase {
         XCTAssertEqual(d.cursor, 249 % 9)
     }
 
-    // MARK: - params
+    // MARK: - 静音冻结阈值
 
-    /// init(script:params:) 与 params 读写保持原样：预设原样保存，可中途替换
-    func testParamsPresetIsStoredAndReplaceable() {
-        let engine = FollowEngine(script: script, params: .strict)
-        XCTAssertEqual(engine.params.advanceMinAvgScore, TuningParams.strict.advanceMinAvgScore)
+    /// 默认静音阈值：FollowEngine.silenceFreezeSeconds == 1.2；无语音输入（静音）时 diagnostics.silent == true
+    func testSilenceFreezeSecondsDefaultAndSilentDiagnostics() {
+        XCTAssertEqual(FollowEngine.silenceFreezeSeconds, 1.2)
 
-        engine.params = TuningParams.preset(named: "紧贴")
-        XCTAssertEqual(engine.params.advanceMinAvgScore, TuningParams.tight.advanceMinAvgScore)
+        let engine = FollowEngine(script: script)
+        let d = engine.diagnostics(now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(d.silent, "静音（无语音输入）时 diagnostics.silent 必须为 true")
 
-        // 改参数后控制接口仍正常工作
+        // 默认 init 后控制接口仍正常工作
         engine.setCursor(2)
         XCTAssertEqual(engine.cursor, 2)
         XCTAssertEqual(engine.diagnostics().cursor, 2)

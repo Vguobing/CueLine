@@ -80,7 +80,7 @@ final class AppLayerContractTests: XCTestCase {
                       "应提供统一 readLineOffset 函数")
         // 跟读相关三个函数（targetOffset / syncCursorFromOffset / dragEnded）必须复用 readLineOffset()
         let start = vm.range(of: "func targetOffset()")!.lowerBound
-        let end = vm.range(of: "func jumpToParagraph")!.lowerBound
+        let end = vm.range(of: "func continuousTargetOffset")!.lowerBound
         let followCode = String(vm[start..<end])
         XCTAssertFalse(followCode.contains("panelSize.height / 2"),
                        "跟读相关函数不得各自手写 panelSize.height / 2，必须复用 readLineOffset()")

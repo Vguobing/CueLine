@@ -18,7 +18,7 @@ final class TDDContractTests: XCTestCase {
 
     /// TDD-3：工具按钮「一键置顶 / 一键到尾 / 重置」对应的引擎状态必须可观测
     func testTDD3_ManualJumpAndResetAreEffective() {
-        let engine = FollowEngine(script: script, params: .balanced)
+        let engine = FollowEngine(script: script)
         let idx = ScriptIndex(rawText: script)
         XCTAssertGreaterThan(idx.tokens.count, 50)
 

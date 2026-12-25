@@ -46,22 +46,4 @@ final class EngineTests: XCTestCase {
             XCTAssertLessThanOrEqual(t.utf16Range.upperBound, script.utf16.count)
         }
     }
-
-    /// 增量提取器：纯追加与改写检测
-    func testDeltaTracker() {
-        var tracker = TranscriptDeltaTracker()
-        var d = tracker.update("你好")
-        XCTAssertEqual(d.newTail, "你好")
-        XCTAssertFalse(d.revised)
-
-        d = tracker.update("你好世界")
-        XCTAssertEqual(d.newTail, "世界")
-        XCTAssertFalse(d.revised)
-
-        // 改写：尾部被重写
-        d = tracker.update("你好天地")
-        XCTAssertEqual(d.commonPrefixScalars, 2)
-        XCTAssertTrue(d.revised)
-        XCTAssertEqual(d.newTail, "天地")
-    }
 }
