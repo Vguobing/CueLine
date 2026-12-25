@@ -36,6 +36,13 @@ struct SettingsView: View {
                         Text("\(Int(fontSize))").monospacedDigit().frame(width: 32)
                     }
                     HStack {
+                        Text("锚点位置")
+                        Slider(value: $readLineFraction, in: 0.35...0.70, step: 0.01)
+                        Text("\(Int((readLineFraction * 100).rounded()))%").monospacedDigit().frame(width: 44)
+                    }
+                    Text("跟读时当前朗读行固定在框内的高度比例（QCam 实测约 56%）。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
                         Text("滚动柔缓度")
                         Slider(value: $featherFraction, in: 0.06...0.5)
                         Text("\(Int(featherFraction * 100))%").monospacedDigit().frame(width: 44)
@@ -90,7 +97,7 @@ struct SettingsView: View {
 
                 Section("关于与隐私") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("脚本对齐与滚动完全在设备本地完成，无账号、无遥测、不上传稿件或录音；语音识别优先使用系统端侧模型，端侧模型不可用时由 iOS 系统语音服务处理。")
+                        Text("脚本对齐与滚动完全在设备本地完成，无账号、无遥测、不上传稿件或录音；语音识别仅使用设备端模型，录音不会发送到服务器。")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("开源致谢：open-prompter、Cue、promptpad（MIT）。")
                             .font(.caption2).foregroundStyle(.tertiary)

@@ -58,7 +58,6 @@ final class PrompterViewModel {
     /// 播放键状态：匀速自动滚动中（独立于语音跟读 isRunning；跟读开关不会改变它，反之亦然）
     private(set) var isAutoScrolling = false
     var state: FollowState = .waiting
-    var showDiagnostics = false
     var statusMessage = ""
     var isEngineActive = false // 语音后端是否已启动
     var isVoicePreparing = false // 语音链路准备中（模型下载 / tap 安装）
@@ -69,6 +68,14 @@ final class PrompterViewModel {
     var toast: String = ""     // 短提示（如「语音跟踪已开启」，1.6 秒自动消失）
     private var toastTask: Task<Void, Never>?
     private var isStartingVoice = false // 异步启动中去重
+    /// 等权限期间的启动任务与代数：stopVoice 使代数 +1 并取消任务，
+    /// 过期的权限回调看到代数不匹配就直接放弃（不启动后端、不碰状态）
+    private var startVoiceTask: Task<Void, Never>?
+    private var startVoiceGeneration = 0
+    /// SFSpeechRecognizer 连续启动失败计数：成功启动（started==true 或 onReady）归零，
+    /// 连续失败达到 maxSFStartFailures 就停止自动重试（否则 handleError 每 1.5s 重连会无限循环）
+    private var sfStartFailureCount = 0
+    private static let maxSFStartFailures = 4
 
     func showToast(_ text: String) {
         toast = text
@@ -257,6 +264,28 @@ final class PrompterViewModel {
         let clamped = max(6, min(180, speed))
         guard abs(clamped - autoSpeed) > 0.001 else { return }
         autoSpeed = clamped
+    }
+
+    /// 外部（设置页）改动滚动柔缓度（滑杆 0.06…0.5，默认 0.13）→ 临界阻尼弹簧自然频率 omega。
+    /// 映射 omega = clamp(2.6 / feather, 6, 36)：feather = 0.13 → omega = 20（与 Phase 1 硬编码一致）；
+    /// 柔缓度越大越柔缓（omega 越小），越小越紧贴（omega 越大）。
+    func setFeatherFraction(_ value: CGFloat) {
+        let clamped = max(0.06, min(0.5, value))
+        if abs(clamped - featherFraction) > 0.001 {
+            featherFraction = clamped
+            UserDefaults.standard.set(Double(clamped), forKey: "featherFraction")
+        }
+        physics.omega = min(36, max(6, 2.6 / featherFraction))
+    }
+
+    /// 外部（设置页）改动锚点位置（滑杆 35%…70%，默认 0.56）：当前朗读行固定在画布高度的比例。
+    /// 改后立即 pinOffsetToTarget 重新吸附（锚点高度变了，当前行要对到新位置）。
+    func setReadLineFraction(_ value: CGFloat) {
+        let clamped = max(0.35, min(0.70, (value * 100).rounded() / 100))
+        guard abs(clamped - readLineFraction) > 0.0005 else { return }
+        readLineFraction = clamped
+        UserDefaults.standard.set(Double(clamped), forKey: "readLineFraction")
+        pinOffsetToTarget()
     }
 
     /// 滚动速度档位（QCam 为 − 13 ＋：1...30 档，默认 13；每档 6 pt/s → 默认 78 pt/s）
@@ -547,19 +576,32 @@ final class PrompterViewModel {
         #endif
         userWantsVoice = true
         isStartingVoice = true
+        sfStartFailureCount = 0 // 用户手动开启：连续启动失败计数重新计
         statusMessage = ""
-        Task {
-            defer { isStartingVoice = false }
-            let ok = await requestPermissions()
+        startVoiceGeneration += 1
+        let generation = startVoiceGeneration
+        startVoiceTask = Task { [weak self] in
+            guard let self else { return }
+            let ok = await self.requestPermissions()
+            // 过期任务（等权限期间被 stopVoice 作废 / 已被新一轮启动取代）：不碰任何状态
+            guard generation == self.startVoiceGeneration else { return }
+            self.isStartingVoice = false
+            self.startVoiceTask = nil
             guard !Task.isCancelled else { return }
+            // 权限返回后先看用户意图：等待期间用户已关闭（stopVoice 置 userWantsVoice = false）
+            // → 直接放弃，不启动后端、不设 isEngineActive
+            guard self.userWantsVoice else {
+                print("[CueLine] 权限返回时用户已关闭语音，放弃启动后端")
+                return
+            }
             if !ok {
-                permissionDenied = true
-                statusMessage = "麦克风或语音识别权限被拒绝"
+                self.permissionDenied = true
+                self.statusMessage = "麦克风或语音识别权限被拒绝"
                 print("[CueLine] 权限被拒，无法启动语音")
                 return
             }
-            permissionDenied = false
-            startBackend()
+            self.permissionDenied = false
+            self.startBackend()
         }
     }
 
@@ -598,6 +640,8 @@ final class PrompterViewModel {
         }
         let onReady: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
+            // 成功启动（onReady 到达）：连续启动失败计数归零
+            self.sfStartFailureCount = 0
             self.isVoicePreparing = false
             self.isEngineActive = true
             self.isRunning = true
@@ -630,12 +674,13 @@ final class PrompterViewModel {
         let started = sf.start(
             locale: Locale(identifier: "zh-CN"), contextualStrings: vocabulary,
             onCumulative: onCumulative, onLevel: onLevel,
-            onModelNeeded: {}, onModelProgress: { _ in },
             onFinal: { [weak self] in self?.handleFinalRestart() },
-            onUnavailable: {}, onError: onError
+            onError: onError
         )
         if started {
             print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
+            // 成功启动：连续启动失败计数归零
+            sfStartFailureCount = 0
             backend = sf
             isVoicePreparing = false
             isEngineActive = true
@@ -644,13 +689,35 @@ final class PrompterViewModel {
             UIApplication.shared.isIdleTimerDisabled = true
             showToast("语音跟踪已开启")
         } else {
-            print("[CueLine] SFSpeechRecognizer 启动失败")
-            handleError("语音识别无法启动（请检查麦克风权限与系统语言支持）")
+            sfStartFailureCount += 1
+            print("[CueLine] SFSpeechRecognizer 启动失败（连续第 \(sfStartFailureCount)/\(Self.maxSFStartFailures) 次）")
+            if sfStartFailureCount >= Self.maxSFStartFailures {
+                // 连续启动失败达到上限：停止自动重试（不再走 handleError → 1.5s 重连的无限循环）。
+                // 计数归零 + userWantsVoice = false：用户手动再点语音开关仍可重新尝试。
+                sfStartFailureCount = 0
+                userWantsVoice = false
+                isVoicePreparing = false
+                isEngineActive = false
+                isRunning = false
+                statusMessage = "语音识别无法启动：请检查麦克风权限与系统语音识别是否可用"
+                UIApplication.shared.isIdleTimerDisabled = false
+                print("[CueLine] 语音识别连续启动失败 \(Self.maxSFStartFailures) 次，停止自动重试，等待用户手动重开")
+            } else {
+                // 未达上限：按原逻辑走 handleError 自动重连（运行中识别出错也走这条路，不受计数限制）
+                handleError("语音识别无法启动（请检查麦克风权限与系统语言支持）")
+            }
         }
     }
 
     func stopVoice() {
         userWantsVoice = false
+        // 作废仍在等权限的启动任务：清理 isStartingVoice 并让过期任务直接放弃，
+        // 用户关闭后可以立刻重新开启（不会被旧的 isStartingVoice 挡住）
+        startVoiceGeneration += 1
+        startVoiceTask?.cancel()
+        startVoiceTask = nil
+        isStartingVoice = false
+        sfStartFailureCount = 0
         backend?.stop()
         backend = nil
         isVoicePreparing = false

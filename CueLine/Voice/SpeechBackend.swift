@@ -3,26 +3,22 @@ import Foundation
 import Speech
 
 /// 语音识别后端抽象：产出「累积转写文本」流 + 麦克风音量。
-/// 移植改编自 lelanddutcher/open-prompter（MIT License）的 SpeechBackend/
-/// SpeechAnalyzerBackend，按 CueLine 引擎需要（累积串而非词列表）裁剪。
+/// 移植改编自 lelanddutcher/open-prompter（MIT License）的 SpeechBackend，
+/// 按 CueLine 引擎需要（累积串而非词列表）裁剪。
 @MainActor
 protocol SpeechBackend: AnyObject {
-    /// 启动识别。返回 false 表示此路不通（调用方换下一个后端）。
-    /// - onModelNeeded / onModelProgress：iOS 26+ 端侧模型未安装时触发下载流程
+    /// 启动识别。返回 false 表示启动失败（识别器不可用 / 麦克风 tap 启动失败）。
     @discardableResult
     func start(
         locale: Locale,
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
         onLevel: @escaping @MainActor (Float) -> Void,
-        onModelNeeded: @escaping @MainActor () -> Void,
-        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
-        onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) -> Bool
 
-    /// 音频链路（麦克风 tap）真正就绪后回调；失败则不会调用，由 onUnavailable/onError 上报
+    /// 音频链路（麦克风 tap）真正就绪后回调；失败则不会调用，由返回值 false / onError 上报
     var onReady: (@MainActor () -> Void)? { get set }
     func stop()
 }
@@ -52,7 +48,7 @@ final class MicThrottleState: @unchecked Sendable {
     }
 }
 
-// MARK: - SFSpeechRecognizer 路径（iOS 17~25 全量可用，iOS 26 兜底）
+// MARK: - SFSpeechRecognizer 端侧路径（唯一识别引擎：稳定累积转写）
 
 @MainActor
 final class SFSpeechBackend: SpeechBackend {
@@ -71,10 +67,7 @@ final class SFSpeechBackend: SpeechBackend {
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
         onLevel: @escaping @MainActor (Float) -> Void,
-        onModelNeeded: @escaping @MainActor () -> Void,
-        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
-        onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) -> Bool {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
@@ -190,328 +183,6 @@ final class SFSpeechBackend: SpeechBackend {
             engine.stop()
             audioEngine = nil
         }
-        AudioSessionCoordinator.shared.releaseCapture()
-    }
-}
-
-// MARK: - SpeechAnalyzer 路径（iOS 26+，端侧新引擎，延迟更低）
-
-@available(iOS 26.0, *)
-@MainActor
-final class SpeechAnalyzerBackend: SpeechBackend {
-    private var analyzer: SpeechAnalyzer?
-    private var transcriber: SpeechTranscriber?
-    private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
-    private var resultsTask: Task<Void, Never>?
-    private var bringUpTask: Task<Void, Never>?
-    private var stopped = false
-    private var analyzerEngine: AVAudioEngine?
-    var onReady: (@MainActor () -> Void)?
-
-    init() {}
-
-    @discardableResult
-    func start(
-        locale: Locale,
-        contextualStrings: [String],
-        onCumulative: @escaping @MainActor (String) -> Void,
-        onLevel: @escaping @MainActor (Float) -> Void,
-        onModelNeeded: @escaping @MainActor () -> Void,
-        onModelProgress: @escaping @MainActor (Double) -> Void,
-        onFinal: @escaping @MainActor () -> Void,
-        onUnavailable: @escaping @MainActor () -> Void,
-        onError: @escaping @MainActor (String) -> Void
-    ) -> Bool {
-        guard SpeechTranscriber.isAvailable else { return false }
-        bringUpTask = Task { [weak self] in
-            await self?.bringUp(locale: locale, contextualStrings: contextualStrings,
-                                onCumulative: onCumulative, onLevel: onLevel,
-                                onModelNeeded: onModelNeeded, onModelProgress: onModelProgress,
-                                onFinal: onFinal, onUnavailable: onUnavailable, onError: onError)
-        }
-        return true
-    }
-
-    private func bringUp(
-        locale: Locale,
-        contextualStrings: [String],
-        onCumulative: @escaping @MainActor (String) -> Void,
-        onLevel: @escaping @MainActor (Float) -> Void,
-        onModelNeeded: @escaping @MainActor () -> Void,
-        onModelProgress: @escaping @MainActor (Double) -> Void,
-        onFinal: @escaping @MainActor () -> Void,
-        onUnavailable: @escaping @MainActor () -> Void,
-        onError: @escaping @MainActor (String) -> Void
-    ) async {
-        guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
-            if !stopped { onUnavailable() }
-            return
-        }
-        if stopped { return }
-
-        let transcriber = SpeechTranscriber(
-            locale: supported,
-            transcriptionOptions: [],
-            reportingOptions: [.volatileResults],   // 只消费 volatile 流式结果（PRD 1.3）
-            attributeOptions: [.audioTimeRange]
-        )
-
-        // 端侧模型未安装：这是 iOS 26+ 的常态（首次使用）。
-        // 现场下载（带进度回调），只有下载失败才回退 SF——SF 在新系统上是半废状态。
-        let status = await AssetInventory.status(forModules: [transcriber])
-        if stopped { return }
-        if status != .installed {
-            if !stopped { onModelNeeded() }
-            let installed = await self.installModel(transcriber: transcriber, progress: onModelProgress)
-            guard installed, !stopped else {
-                if !stopped { onUnavailable() }
-                return
-            }
-            let recheck = await AssetInventory.status(forModules: [transcriber])
-            if recheck != .installed {
-                if !stopped { onUnavailable() }
-                return
-            }
-        }
-
-        // 稿件词表偏置（PRD 1.3：vocabulary 注入）
-        let context = AnalysisContext()
-        if !contextualStrings.isEmpty {
-            context.contextualStrings = [.general: contextualStrings]
-        }
-
-        // 引擎要求的音频格式与麦克风原始格式通常不同，必须逐 buffer 转换，
-        // 否则 transcriber.results 会静默无结果（PRD 1.3 警告过这个坑）
-        guard let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-            if !stopped { onUnavailable() }
-            return
-        }
-        if stopped { return }
-
-        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-        let analyzer = SpeechAnalyzer(
-            inputSequence: stream,
-            modules: [transcriber],
-            analysisContext: context
-        )
-        if stopped {
-            continuation.finish()
-            return
-        }
-
-        // 音频来源：DEBUG 音频回灌（端到端验证）或麦克风
-        #if DEBUG
-        if let feedURL = VoiceTestHarness.audioFileURL {
-            // 关键：回灌不走麦克风，但 SpeechAnalyzer 依赖已激活的音频会话才能产出结果
-            // （此前靠相机音频输入的副作用激活，挪走后必须显式激活）
-            AudioSessionCoordinator.shared.claimCapture()
-            print("[CueLine] ⚠️ DEBUG 音频回灌模式（非麦克风路径）")
-            Self.startFileFeed(url: feedURL, analyzerFormat: analyzerFormat, into: continuation)
-            Task { @MainActor in onReady?() }
-        } else if startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) {
-            // 麦克风就绪
-        } else {
-            continuation.finish()
-            teardownPartial()
-            if !stopped { onUnavailable() }
-            return
-        }
-        #else
-        guard startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) else {
-            continuation.finish()
-            teardownPartial()
-            if !stopped { onUnavailable() }
-            return
-        }
-        #endif
-
-        self.transcriber = transcriber
-        self.analyzer = analyzer
-        self.inputContinuation = continuation
-
-        let backend = self
-        resultsTask = Task.detached { [weak transcriber] in
-            guard let transcriber else { return }
-            do {
-                for try await result in transcriber.results {
-                    let text = String(result.text.characters)
-                    await backend.deliver { onCumulative(text) }
-                }
-                await backend.deliver { onFinal() }
-            } catch {
-                await backend.deliver { onError("SpeechAnalyzer: \(String(describing: error))") }
-            }
-        }
-    }
-
-    private func deliver(_ action: @MainActor () -> Void) {
-        guard !stopped else { return }
-        action()
-    }
-
-    private func startAudioTap(
-        analyzerFormat: AVAudioFormat,
-        into continuation: AsyncStream<AnalyzerInput>.Continuation,
-        onLevel: @escaping @MainActor (Float) -> Void
-    ) -> Bool {
-        AudioSessionCoordinator.shared.claimCapture()
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        let micFormat = input.outputFormat(forBus: 0)
-        guard micFormat.sampleRate > 0 else { return false }
-
-        let converter: AVAudioConverter?
-        if micFormat == analyzerFormat {
-            converter = nil
-        } else {
-            guard let built = AVAudioConverter(from: micFormat, to: analyzerFormat) else { return false }
-            built.primeMethod = .none
-            converter = built
-        }
-
-        // @Sendable + nonisolated(unsafe)：音频回调跑在渲染队列
-        nonisolated(unsafe) let tapConverter = converter
-        nonisolated(unsafe) let tapFormat = analyzerFormat
-        nonisolated(unsafe) let tapContinuation = continuation
-        let throttle = MicThrottleState()
-        print("[CueLine] 麦克风 tap 安装: mic=\(micFormat.sampleRate)Hz -> analyzer=\(analyzerFormat.sampleRate)Hz converter=\(converter != nil)")
-        input.installTap(onBus: 0, bufferSize: 4096, format: micFormat) { @Sendable buffer, _ in
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - throttle.lastSent > 0.12 {
-                throttle.lastSent = now
-                let peak = MicLevel.peak(of: buffer)
-                Task { @MainActor in onLevel(peak) }
-            }
-            guard let tapConverter else {
-                tapContinuation.yield(AnalyzerInput(buffer: buffer))
-                return
-            }
-            guard let converted = Self.convert(buffer, using: tapConverter, to: tapFormat) else { return }
-            tapContinuation.yield(AnalyzerInput(buffer: converted))
-        }
-        do { try engine.start() } catch {
-            print("[CueLine] SpeechAnalyzer AVAudioEngine.start 失败: \(error)")
-            input.removeTap(onBus: 0)
-            return false
-        }
-        analyzerEngine = engine
-        print("[CueLine] SpeechAnalyzer 麦克风 tap 已就绪")
-        Task { @MainActor in onReady?() }
-        return true
-    }
-
-    /// DEBUG：把内置 TTS 音频按实时节奏回灌进识别引擎（替代麦克风，走同一条生产链路）
-    nonisolated static func startFileFeed(
-        url: URL,
-        analyzerFormat: AVAudioFormat,
-        into continuation: AsyncStream<AnalyzerInput>.Continuation
-    ) {
-        Task.detached {
-            print("[CueLine-VERIFY] 音频回灌开始: \(url.lastPathComponent)")
-            guard let file = try? AVAudioFile(forReading: url) else {
-                print("[CueLine-VERIFY] 音频文件打开失败")
-                continuation.finish()
-                return
-            }
-            let fileFormat = file.processingFormat
-            let converter = AVAudioConverter(from: fileFormat, to: analyzerFormat)
-            let chunkFrames = AVAudioFrameCount(fileFormat.sampleRate * 0.1)
-            var chunks = 0
-            while !Task.isCancelled {
-                guard let inBuf = AVAudioPCMBuffer(pcmFormat: fileFormat, frameCapacity: chunkFrames) else { break }
-                do { try file.read(into: inBuf, frameCount: chunkFrames) } catch { break }
-                if inBuf.frameLength == 0 { break } // 读到结尾
-                if let converter {
-                    guard let out = convert(inBuf, using: converter, to: analyzerFormat) else { continue }
-                    continuation.yield(AnalyzerInput(buffer: out))
-                } else {
-                    continuation.yield(AnalyzerInput(buffer: inBuf))
-                }
-                chunks += 1
-                if chunks % 10 == 0 {
-                    print("[CueLine-VERIFY] feed chunk=\(chunks)/284")
-                }
-                try? await Task.sleep(for: .milliseconds(100)) // 实时节流
-            }
-            print("[CueLine-VERIFY] 音频回灌结束 chunks=\(chunks)")
-            continuation.finish()
-        }
-    }
-
-    /// 单个 buffer 的格式转换（输出容量按采样率比例放大，避免截断）
-    nonisolated static func convert(
-        _ buffer: AVAudioPCMBuffer,
-        using converter: AVAudioConverter,
-        to format: AVAudioFormat
-    ) -> AVAudioPCMBuffer? {
-        let ratio = format.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up))
-        guard capacity > 0,
-              let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        var consumed = false
-        var conversionError: NSError?
-        let status = converter.convert(to: output, error: &conversionError) { _, inputStatus in
-            if consumed {
-                inputStatus.pointee = .noDataNow
-                return nil
-            }
-            consumed = true
-            inputStatus.pointee = .haveData
-            return buffer
-        }
-        guard status != .error else { return nil }
-        return output
-    }
-
-    /// 下载端侧语音模型（阻塞直到完成；进度经 progress 回调上报）
-    private func installModel(
-        transcriber: SpeechTranscriber,
-        progress: @escaping @MainActor (Double) -> Void
-    ) async -> Bool {
-        guard let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else {
-            return false
-        }
-        // 轮询下载进度（Progress KVO 在跨并发域时易踩坑，轮询简单可靠）
-        let monitor = Task { [weak self] in
-            while !Task.isCancelled {
-                await MainActor.run {
-                    progress(request.progress.fractionCompleted)
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
-        defer { monitor.cancel() }
-        do {
-            try await request.downloadAndInstall()
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    func stop() {
-        guard !stopped else { return }
-        stopped = true
-        bringUpTask?.cancel()
-        bringUpTask = nil
-        teardownPartial()
-    }
-
-    private func teardownPartial() {
-        resultsTask?.cancel()
-        resultsTask = nil
-        if let engine = analyzerEngine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            analyzerEngine = nil
-        }
-        inputContinuation?.finish()
-        inputContinuation = nil
-        if let analyzer {
-            Task { try? await analyzer.finalizeAndFinishThroughEndOfInput() }
-        }
-        analyzer = nil
-        transcriber = nil
         AudioSessionCoordinator.shared.releaseCapture()
     }
 }

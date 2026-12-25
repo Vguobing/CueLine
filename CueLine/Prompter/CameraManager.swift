@@ -1,4 +1,6 @@
 import AVFoundation
+import AudioToolbox
+import CoreMedia
 import Photos
 import SwiftUI
 
@@ -18,6 +20,10 @@ final class CameraManager: NSObject {
     private(set) var isRecording = false
     private(set) var isPaused = false
     private(set) var recordingStartDate: Date?
+    /// 录制暂停计时：当前暂停开始时刻（nil = 未暂停）
+    private var pauseStartDate: Date?
+    /// 录制暂停计时：已结束的暂停区间累计秒数
+    private var accumulatedPause: TimeInterval = 0
     var statusText: String = ""
 
     func configureAndStart() {
@@ -36,12 +42,14 @@ final class CameraManager: NSObject {
             session.addInput(input)
         } else {
             session.commitConfiguration()
+            // 与开头 claimCapture 配对释放：配置失败也不能把音频会话永久钉在激活态
+            AudioSessionCoordinator.shared.releaseCapture()
             statusText = "相机不可用"
             return
         }
         // 麦克风音频输入常驻：录制带声音的前提。
         // 与语音识别（AVAudioEngine）通过共享的 .playAndRecord 音频会话共存（iOS 支持多消费者）。
-        // 注意：音频会话必须在相机会话启动前配置好（AudioSessionCoordinator 在跟读启动时已处理）。
+        // 注意：音频会话必须在相机会话启动前配置好（本方法开头 claimCapture 已配好 .playAndRecord 类别，末尾配对 releaseCapture）。
         if let mic = AVCaptureDevice.default(for: .audio),
            let micIn = try? AVCaptureDeviceInput(device: mic),
            session.canAddInput(micIn) {
@@ -53,6 +61,10 @@ final class CameraManager: NSObject {
         session.commitConfiguration()
         nonisolated(unsafe) let s = session
         Task.detached { s.startRunning() }
+        // 与开头 claimCapture 配对释放：这里只为相机会话启动前配好 .playAndRecord 类别，
+        // 之后谁真正用麦克风谁再 claim（语音识别 start 时 claim / stop 时 release；
+        // 录制 startRecording 时 claim / 录制结束回调里 release），避免引用计数泄漏把会话永久钉在激活态
+        AudioSessionCoordinator.shared.releaseCapture()
     }
 
     // MARK: 录制
@@ -72,17 +84,25 @@ final class CameraManager: NSObject {
         isRecording = true
         isPaused = false
         recordingStartDate = Date()
+        pauseStartDate = nil
+        accumulatedPause = 0
     }
 
     func togglePause() {
         guard isRecording else { return }
         if #available(iOS 18.0, *) {
-            if movieOutput.isRecordingPaused {
+            if isPaused {
                 movieOutput.resumeRecording()
-                isPaused = movieOutput.isRecordingPaused
+                isPaused = false
+                // 结束暂停区间：把这段暂停时长计入累计（elapsed 会扣除）
+                if let pauseStart = pauseStartDate {
+                    accumulatedPause += Date().timeIntervalSince(pauseStart)
+                    pauseStartDate = nil
+                }
             } else {
                 movieOutput.pauseRecording()
-                isPaused = movieOutput.isRecordingPaused
+                isPaused = true
+                pauseStartDate = Date()
             }
         } else {
             statusText = "此系统版本不支持暂停录制"
@@ -95,6 +115,18 @@ final class CameraManager: NSObject {
         isRecording = false
         isPaused = false
         recordingStartDate = nil
+        pauseStartDate = nil
+        accumulatedPause = 0
+    }
+
+    /// 已录制时长（秒）：扣除暂停区间（暂停中数字冻结，不随墙钟增长）。
+    func elapsed(now: Date) -> TimeInterval {
+        guard let start = recordingStartDate else { return 0 }
+        var paused = accumulatedPause
+        if let pauseStart = pauseStartDate {
+            paused += max(0, now.timeIntervalSince(pauseStart))
+        }
+        return max(0, now.timeIntervalSince(start) - paused)
     }
 
     func capturePhoto() {
@@ -126,8 +158,61 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
                let duration = try? await asset.load(.duration) {
                 print("[CueLine-VERIFY] 录制文件音轨验证: 视频轨=\(video) 音频轨=\(audio) 时长=\(String(format: "%.1f", CMTimeGetSeconds(duration)))s")
             }
+            // 静音验证（只看日志，不改保存流程）：读音频轨 PCM 算 RMS。
+            // 口径：RMS = sqrt(平均(样本²))，样本为归一化到 0…1 的振幅均方根（Float32 满幅 = ±1）；
+            // 全静音 ≈ 0，正常说话通常 > 0.01，< 0.002 视为疑似静音。
+            if let rms = await Self.audioRMS(of: outputFileURL) {
+                print("[CueLine-VERIFY] 录制音频 RMS=\(String(format: "%.4f", rms))（\(rms < 0.002 ? "疑似静音" : "有声")）")
+            } else {
+                print("[CueLine-VERIFY] 录制音频 RMS 读取失败（无法读出音频轨 PCM）")
+            }
             saveVideoToPhotos(url: outputFileURL)
         }
+    }
+
+    /// 用 AVAssetReader 读音频轨 PCM（32-bit float 线性 PCM）算归一化 RMS；读不到音频返回 nil。
+    nonisolated private static func audioRMS(of url: URL) async -> Float? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { return nil }
+        reader.add(output)
+        guard reader.startReading() else { return nil }
+
+        var sumSquares = 0.0
+        var sampleCount = 0
+        let floatSize = MemoryLayout<Float>.size
+        while let sampleBuffer = output.copyNextSampleBuffer() {
+            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
+            let length = CMBlockBufferGetDataLength(blockBuffer)
+            guard length >= floatSize else { continue }
+            var data = Data(count: length)
+            let copyStatus: OSStatus = data.withUnsafeMutableBytes { raw in
+                guard let base = raw.baseAddress else { return -1 }
+                return CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: length, destination: base)
+            }
+            guard copyStatus == kCMBlockBufferNoErr else { continue }
+            data.withUnsafeBytes { raw in
+                let count = length / floatSize
+                for i in 0..<count {
+                    let v = Double(raw.loadUnaligned(fromByteOffset: i * floatSize, as: Float.self))
+                    sumSquares += v * v
+                }
+            }
+            sampleCount += length / floatSize
+        }
+        reader.cancelReading()
+        guard sampleCount > 0 else { return nil }
+        return Float((sumSquares / Double(sampleCount)).squareRoot())
     }
 
     nonisolated private func saveVideoToPhotos(url: URL) {
