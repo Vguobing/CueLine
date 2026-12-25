@@ -174,3 +174,4 @@
 - 约定同前：不碰 docs/、不跑真机、不 push；主控统一合并 + 真机验收 + 升版。
 - 07:40 Vorenus（CueCore 死代码清理）交回 364d842（基于 f40abef）：删 FollowEngine.consume/consumeFull 整套 DP 路径（FollowEngine 675→130 行，保留 setCursor/takeover/reset/diagnostics/params/EngineEvent(.advance/.manual/.reset)）+ 删 ScrollController.swift；测试 65→49（删 23 条只测死代码的用例 + 新增 FollowEngineControlTests 7 条；AppLayerContractTests 12 条一字未改全绿）。已 merge --no-ff 进 main，main 上 49 tests 0 failures。
 - 备注：删除后 DiagnosticsSnapshot 的 lastAvgScore/lastMatchedRatio/lastDeltaRaw/silent/lagMs 不再被写入（App 本来就没走 consume，实际行为不变）；TuningParams 预设语义空转（设置页「参数预设」等 Phase 4 App 层清理时再评估）；FollowState.lost 不可达保守保留。
+- 08:05 用户真机体验反馈（Phase 4 收尾期间）：「现在非常舒服，真的是太像了」。新需求已整理落盘 docs/待办.md：①框内文字不要顶顶（开头也停在框中部、上留白）②智能自动断行（标点气口断句，7–11 字/行）③语音钮动态声波（随 micLevel 跳动）；另记录待讨论「工具条精简（乔布斯第一性原理）」与远期「AI 润色/违规词检测」。均为后期待办，不在本轮改。
