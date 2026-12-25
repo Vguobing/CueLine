@@ -488,13 +488,14 @@ final class PrompterViewModel {
     func dragEnded() {
         scroller.endUserHold()
         lastTickDate = nil
-        // 防误触：拖动距离太小（轻点/手抖）不算「换位置」
-        guard dragMagnitude >= 24 else { return }
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        // 松手后语音追踪从新位置续接（PRD F-05）
+        // 松手后语音追踪从滑动位置续接（DragGesture.minimumDistance 已过滤轻点，不再设 24pt 阈值——否则轻滑会被跟读拉回「倒回」）
         let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
+        // 精确对齐：把 offset 钉到 cursor 的目标位置，避免松手后 tick 再拉一下（倒回/前跳半行的元凶）
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         state = .following
     }
 

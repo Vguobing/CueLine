@@ -46,23 +46,23 @@ struct PrompterView: View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 statusBar(vm)
-                // 状态提示 Toast（固定行：出现/消失不影响布局；UI 测试模式存活 10s 便于断言）
-                ZStack {
-                    if !vm.toast.isEmpty {
-                        Text(vm.toast)
-                            .font(.footnote.bold())
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(Capsule().fill(Color.black.opacity(0.78)))
-                            .foregroundStyle(.white)
-                            .accessibilityIdentifier("toast")
-                    }
-                }
-                .frame(height: 36)
                 teleprompterArea(vm)
             }
             // 录制控件悬浮在画面底部，不占 TabView 也不挤压提词区
             recordBar(vm)
                 .padding(.bottom, 18)
+        }
+        // Toast 改为悬浮（不占布局高度）：浮窗能上移到 statusBar 下方，靠近前置摄像头（眼神不飘）
+        .overlay(alignment: .top) {
+            if !vm.toast.isEmpty {
+                Text(vm.toast)
+                    .font(.footnote.bold())
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.78)))
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("toast")
+                    .padding(.top, 44)
+            }
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
