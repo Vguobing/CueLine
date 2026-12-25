@@ -110,3 +110,4 @@
 - 模型：Claude Fable 5.2（Claude Code）。用户已批准 Phase 0–6 路线图并回「执行」。
 - 计划：提交昨天 QCam 实测改动 → 归档旧文档/旧图 → 删构建缓存与 .DS_Store → 建 docs/qcam-对标笔记.md + 参考截图 → 重写 工作手册 v4 → 更新 README → 提交。
 - 备份：/tmp/cueline-backup-phase0/（动之前的原件）。
+- 04:12 Phase 0 完成：已提交 QCam 实测（6829ce2）并合并 main；删除 CueCore/.build(128M)、.swiftpm、.DS_Store；docs/archive/ 归档 3 份旧交接 + 功能标注图.html；新增 docs/qcam-对标笔记.md + docs/qcam-参考截图/（21 张）；重写 工作手册.md v4（唯一权威）、README.md。
