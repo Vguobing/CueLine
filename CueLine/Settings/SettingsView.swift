@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// 设置页：跟读引擎参数（四级预设）、显示排版、关于与隐私（PRD 3.1）
+/// 设置页：显示排版、固定速度、镜像、关于与隐私（PRD 3.1）
+/// （注：「参数预设 稳妥/均衡/紧贴」随旧 FollowEngine.consume 一起退役——Phase 4 删死代码后已无消费方，故移除该设置项。）
 struct SettingsView: View {
     /// 当前版本号（从构建配置注入的 Info.plist 读取）
     private var MARKETING_VERSION: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
     }
-    @AppStorage("followPreset") private var followPreset = "均衡"
     // 默认值与提词页 / PrompterViewModel 统一（QCam：字号 33；锚点 0.56；滚动速度档位 13 → 78 pt/s）
     @AppStorage("fontSize") private var fontSize = 33.0
     @AppStorage("readLineFraction") private var readLineFraction = 0.56
@@ -18,17 +18,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("跟读引擎") {
-                    Picker("参数预设", selection: $followPreset) {
-                        Text("稳妥").tag("稳妥")
-                        Text("均衡").tag("均衡")
-                        Text("紧贴").tag("紧贴")
-                    }
-                    .pickerStyle(.segmented)
-                    Text("稳妥：宁可等待不抢跑，适合噪声环境；紧贴：跟得最紧，安静房间适用；均衡：默认。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-
                 Section("显示与排版") {
                     HStack {
                         Text("字号")

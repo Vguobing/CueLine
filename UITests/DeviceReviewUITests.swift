@@ -287,4 +287,62 @@ final class DeviceReviewUITests: XCTestCase {
         attach("J7_退出提词台")
         XCTAssertTrue(app.buttons["playToggle"].firstMatch.waitForExistence(timeout: 5), "退出提词台应回到主界面")
     }
+
+    /// 审查 8（Phase 4）：设置接线——设置页改动即时生效（柔缓度/锚点/镜像）+ 隐私文案 + 恢复默认
+    func testJ8_SettingsWiring() {
+        let settingsTab = app.tabBars.buttons["设置"].firstMatch
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 10), "设置标签不存在")
+        settingsTab.tap()
+        sleep(1)
+        attach("J8_设置页新滑杆")
+
+        let sliders = app.sliders
+        print("[J8] 设置页滑杆数量=\(sliders.count)")
+        XCTAssertGreaterThanOrEqual(sliders.count, 4, "设置页应有 字号/柔缓度/锚点位置/速度 4 个滑杆")
+        let feather = sliders.element(boundBy: 1) // 滚动柔缓度
+        let anchor = sliders.element(boundBy: 2)  // 锚点位置
+        XCTAssertTrue(feather.exists && anchor.exists, "柔缓度/锚点位置滑杆不存在")
+
+        feather.adjust(toNormalizedSliderPosition: 0.80) // 越大越柔缓
+        sleep(1)
+        attach("J8_柔缓度调柔")
+        anchor.adjust(toNormalizedSliderPosition: 0.80)  // 锚点下移
+        sleep(1)
+        attach("J8_锚点位置调低")
+
+        // 镜像开关（设置页下方，先滚一屏）
+        app.swipeUp()
+        sleep(1)
+        let mirror = app.switches["水平镜像"].firstMatch
+        if mirror.waitForExistence(timeout: 3) {
+            // SwiftUI 表单 Toggle：点行中(文字)不拨动开关，要点右侧开关钮
+            mirror.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() // 开
+            sleep(1)
+            app.tabBars.buttons["提词"].firstMatch.tap()
+            sleep(2)
+            attach("J8_提词页水平镜像")
+            app.tabBars.buttons["设置"].firstMatch.tap()
+            sleep(1)
+            app.swipeUp()
+            sleep(1)
+            mirror.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() // 关回
+            sleep(1)
+        } else {
+            print("[J8] 水平镜像开关未找到")
+        }
+
+        // 恢复默认：柔缓度 0.13 → 归一化 (0.13−0.06)/(0.5−0.06) ≈ 0.16；锚点 0.56 → (0.56−0.35)/(0.70−0.35) = 0.60
+        app.swipeDown()
+        sleep(1)
+        feather.adjust(toNormalizedSliderPosition: 0.16)
+        sleep(1)
+        anchor.adjust(toNormalizedSliderPosition: 0.60)
+        sleep(1)
+        attach("J8_设置恢复默认")
+
+        app.tabBars.buttons["提词"].firstMatch.tap()
+        sleep(2)
+        attach("J8_回提词页")
+        XCTAssertTrue(app.buttons["voiceToggle"].firstMatch.waitForExistence(timeout: 8), "回提词页应正常显示")
+    }
 }

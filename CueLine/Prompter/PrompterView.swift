@@ -109,7 +109,6 @@ struct VoiceToggleButton: View {
 /// 红色语音跟踪圆钮 + 底部白色胶囊 8 键工具条（3 个展开面板）+ 全屏提词台模式 + 底部录制栏
 struct PrompterView: View {
     let item: ScriptItem
-    @AppStorage("followPreset") private var followPreset = "均衡"
     // 默认值与 SettingsView / PrompterViewModel 统一（QCam：字号 33、行高 1.15、速度档位 13）
     @AppStorage("fontSize") private var storedFontSize = 33.0
     @AppStorage("lineHeightRatio") private var storedLineHeightRatio = 1.15
@@ -157,7 +156,6 @@ struct PrompterView: View {
         var readLineFraction: Double
         var panelOpacity: Double
         var panelHeightLevel: Int
-        var followPreset: String
         var mirrorH: Bool
         var mirrorV: Bool
     }
@@ -173,7 +171,6 @@ struct PrompterView: View {
             readLineFraction: storedReadLineFraction,
             panelOpacity: storedPanelOpacity,
             panelHeightLevel: storedPanelHeightLevel,
-            followPreset: followPreset,
             mirrorH: mirrorH,
             mirrorV: mirrorV
         )
@@ -191,7 +188,6 @@ struct PrompterView: View {
         if new.readLineFraction != old.readLineFraction { vm.setReadLineFraction(CGFloat(new.readLineFraction)) }
         if new.panelOpacity != old.panelOpacity { vm.setPanelOpacity(CGFloat(new.panelOpacity)) }
         if new.panelHeightLevel != old.panelHeightLevel { vm.setPanelHeightLevel(new.panelHeightLevel) }
-        if new.followPreset != old.followPreset { vm.changePreset(new.followPreset) }
         if new.mirrorH != old.mirrorH { vm.mirrorH = new.mirrorH }
         if new.mirrorV != old.mirrorV { vm.mirrorV = new.mirrorV }
     }
@@ -216,7 +212,8 @@ struct PrompterView: View {
     }
 
     private func makeViewModel() {
-        let model = PrompterViewModel(script: item, preset: followPreset)
+        // 预设已随旧引擎参数退役（FollowMatcher 不需要调参），固定用「均衡」构造
+        let model = PrompterViewModel(script: item, preset: "均衡")
         #if DEBUG
         if let f = VoiceTestHarness.preferredFontSize {
             model.fontSize = f // 启动参数指定字号（排版验证用）

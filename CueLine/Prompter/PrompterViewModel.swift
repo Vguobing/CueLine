@@ -352,9 +352,6 @@ final class PrompterViewModel {
         layoutRevision += 1
     }
 
-    func changePreset(_ preset: String) {
-        engine.params = TuningParams.preset(named: preset)
-    }
 
     /// 画布可见高度（面板高 − 把手 16 − 底部薄边 8；提词台模式 = 整屏高减上下留白）
     var canvasHeight: CGFloat {
