@@ -1,6 +1,7 @@
 import SwiftUI
+import AVFoundation
 
-/// 提词播放页：相机预览 + QCam 式提词浮窗（对标分析见工作手册附录）
+/// 提词播放页：相机预览（可录制/拍照）+ QCam 式提词浮窗 + 语音跟读开关
 struct PrompterView: View {
     let item: ScriptItem
     @AppStorage("followPreset") private var followPreset = "均衡"
@@ -9,6 +10,7 @@ struct PrompterView: View {
     @AppStorage("mirrorV") private var mirrorV = false
 
     @State private var vm: PrompterViewModel?
+    @State private var camera = CameraManager.shared
 
     var body: some View {
         Group {
@@ -44,17 +46,20 @@ struct PrompterView: View {
         HStack(spacing: 10) {
             if vm.isEngineActive {
                 stateBadge(vm)
+                // 音量指示：图标随声音跳动（QCam 行为）
                 Image(systemName: "mic.fill")
                     .font(.caption2)
                     .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
+                    .scaleEffect(1 + CGFloat(vm.micLevel) * 0.4)
                 Capsule()
                     .fill(Color.white.opacity(0.25))
-                    .frame(width: 64, height: 4)
+                    .frame(width: 72, height: 6)
                     .overlay(alignment: .leading) {
                         Capsule()
                             .fill(Color.green)
-                            .frame(width: max(2, 64 * CGFloat(vm.micLevel)), height: 4)
+                            .frame(width: max(3, 72 * CGFloat(vm.micLevel)), height: 6)
                     }
+                    .animation(.linear(duration: 0.08), value: vm.micLevel)
             }
             Spacer()
             if !vm.statusMessage.isEmpty {
@@ -62,6 +67,11 @@ struct PrompterView: View {
                     .font(.caption2)
                     .foregroundStyle(.yellow)
                     .lineLimit(2)
+            } else if !CameraManager.shared.statusText.isEmpty {
+                Text(CameraManager.shared.statusText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             } else if !VoiceModelPreheater.shared.statusText.isEmpty {
                 Text(VoiceModelPreheater.shared.statusText)
                     .font(.caption2)
@@ -112,7 +122,7 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // QCam 式浮窗组：提词框 + 下方工具胶囊
+                // QCam 式浮窗组：录制簇 + 提词框 + 工具胶囊
                 TeleprompterPanel(vm: vm)
                     .frame(width: vm.panelSize.width)
                     .position(x: vm.panelCenter.x, y: vm.panelCenter.y)
@@ -125,14 +135,13 @@ struct PrompterView: View {
                         .background(Capsule().fill(Color.black.opacity(0.78)))
                         .foregroundStyle(.white)
                         .position(x: vm.panelCenter.x,
-                                  y: min(geo.size.height - 60, vm.panelCenter.y + vm.panelSize.height / 2 + 64))
+                                  y: min(geo.size.height - 60, vm.panelCenter.y + vm.panelSize.height / 2 + 76))
                 }
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
                 VoiceModelPreheater.shared.preheatIfNeeded()
                 #if DEBUG
-                // 自动验证：进页即开跟读（一次性去重，配合音频回灌无人值守）
                 VoiceTestHarness.autoStartIfNeeded(vm)
                 #endif
             }
@@ -142,15 +151,73 @@ struct PrompterView: View {
     }
 }
 
-// MARK: - 提词浮窗组（提词框 + 工具胶囊，QCam 同款布局）
+// MARK: - 提词浮窗组（录制簇 + 提词框 + 工具胶囊）
 
 struct TeleprompterPanel: View {
     let vm: PrompterViewModel
+    private var camera = CameraManager.shared
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
+            recordCluster
             panel
             controlPill
+        }
+    }
+
+    // MARK: 录制簇（浮窗上方；与提词控制完全独立）
+
+    @ViewBuilder
+    private var recordCluster: some View {
+        if camera.isRecording {
+            HStack(spacing: 26) {
+                // 左：暂停 / 继续
+                clusterButton(
+                    icon: camera.isPaused ? "play.fill" : "pause.fill",
+                    background: Color.white.opacity(0.28)
+                ) { camera.togglePause() }
+                // 中：停止并保存（红方块）
+                Button {
+                    camera.stopRecording()
+                } label: {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(red: 0.92, green: 0.36, blue: 0.32))
+                        .frame(width: 26, height: 26)
+                        .padding(11)
+                        .background(Circle().fill(Color.white.opacity(0.28)))
+                }
+                // 右：拍照
+                clusterButton(icon: "camera", background: Color.white.opacity(0.28)) {
+                    camera.capturePhoto()
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(.black.opacity(0.55)))
+            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        } else {
+            // 单个红色录制键（点一下开始，出现三键）
+            Button {
+                camera.startRecording()
+            } label: {
+                Circle()
+                    .fill(Color(red: 0.92, green: 0.36, blue: 0.32))
+                    .frame(width: 30, height: 30)
+                    .padding(9)
+                    .background(Circle().fill(.black.opacity(0.55)))
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+            }
+        }
+    }
+
+    private func clusterButton(icon: String, background: Color,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(background))
         }
     }
 
@@ -174,6 +241,7 @@ struct TeleprompterPanel: View {
                 // 关键接线：每帧驱动滚动控制器（否则引擎在跑、画面不动）
                 let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
+                    .clipped() // 文字绝不溢出浮窗
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
@@ -191,7 +259,7 @@ struct TeleprompterPanel: View {
                 .fill(Color.black.opacity(0.55))
         )
         .overlay(alignment: .trailing) {
-            // 语音跟读开关挂框右缘（QCam 同款：关=灰底斜麦，开=红底声波，切换有提示）
+            // 语音跟读开关挂框右缘（QCam 同款：开=红声波，关=白声波，图标不换）
             Button {
                 if vm.isRunning {
                     vm.stopVoice()
@@ -205,11 +273,11 @@ struct TeleprompterPanel: View {
                     Circle()
                         .fill(vm.isRunning
                               ? Color(red: 0.92, green: 0.36, blue: 0.32)
-                              : Color.black.opacity(0.55))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
-                    Image(systemName: vm.isRunning ? "waveform" : "mic.slash")
+                              : Color.white.opacity(0.85))
+                    Image(systemName: "waveform")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
+                        .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
                 }
                 .frame(width: 46, height: 46)
                 .shadow(color: .black.opacity(0.3), radius: 4, y: 2)

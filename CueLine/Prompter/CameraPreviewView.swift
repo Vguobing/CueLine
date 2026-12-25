@@ -1,17 +1,17 @@
 import SwiftUI
 import AVFoundation
 
-/// 前置摄像头实时预览（只预览不录制，PRD F-10 相机体验的最小实现）。
-/// 权限被拒或设备占用时降级为纯黑底 + 提示，绝不阻塞提词功能。
+/// 前置摄像头预览（共享 CameraManager 的会话，录制/拍照走同一会话）。
+/// 权限被拒或设备占用时降级为黑底提示，绝不阻塞提词功能。
 struct CameraPreviewView: View {
     @State private var permissionGranted: Bool?
-    @State private var session = AVCaptureSession()
+    private var manager = CameraManager.shared
 
     var body: some View {
         Group {
             switch permissionGranted {
             case true:
-                CameraLayerView(session: session)
+                CameraLayerView(session: manager.session)
             case false:
                 VStack(spacing: 8) {
                     Image(systemName: "video.slash").font(.title)
@@ -19,8 +19,6 @@ struct CameraPreviewView: View {
                         .font(.caption)
                 }
                 .foregroundStyle(.secondary)
-            case nil:
-                Color.black
             default:
                 Color.black
             }
@@ -32,38 +30,16 @@ struct CameraPreviewView: View {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             permissionGranted = true
-            startSession()
+            manager.configureAndStart()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor in
                     permissionGranted = granted
-                    if granted { startSession() }
+                    if granted { manager.configureAndStart() }
                 }
             }
         default:
             permissionGranted = false
-        }
-    }
-
-    private func startSession() {
-        guard !session.isRunning else { return }
-        session.beginConfiguration()
-        session.sessionPreset = .high
-        if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
-           let input = try? AVCaptureDeviceInput(device: device),
-           session.canAddInput(input) {
-            session.addInput(input)
-        } else {
-            session.commitConfiguration()
-            permissionGranted = false
-            return
-        }
-        session.commitConfiguration()
-        // 会话启动放后台队列（主线程启动会卡 UI 一瞬）；
-        // AVCaptureSession 自身线程安全（Apple 文档），用 nonisolated(unsafe) 跨界传递
-        nonisolated(unsafe) let s = session
-        Task.detached {
-            s.startRunning()
         }
     }
 }

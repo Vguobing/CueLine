@@ -10,6 +10,7 @@
 		1912AFFA48FD17AC242428AB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0385EE214438D5FE51E09F /* SettingsView.swift */; };
 		25B796F013772DE565F059E4 /* testread.aiff in Resources */ = {isa = PBXBuildFile; fileRef = 91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */; };
 		4C835EC8676EB02E226C4077 /* ScriptItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C215046BC5D168C4F5B4F34D /* ScriptItem.swift */; };
+		57FE86759BC1731E07589B1A /* CameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C96803237B112BF97E1A506 /* CameraManager.swift */; };
 		5A282EB381B9FCCA9D64EE68 /* CueCore in Frameworks */ = {isa = PBXBuildFile; productRef = 13D278028BEC5B1EE9313C6E /* CueCore */; };
 		5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */; };
 		5D29FEB5D311FE40E2DA1E64 /* PrompterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */; };
@@ -36,6 +37,7 @@
 		5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBreaker.swift; sourceTree = "<group>"; };
 		5D0385EE214438D5FE51E09F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBackend.swift; sourceTree = "<group>"; };
+		6C96803237B112BF97E1A506 /* CameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraManager.swift; sourceTree = "<group>"; };
 		72E6562C446F5091A57C43D6 /* PrompterTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterTabView.swift; sourceTree = "<group>"; };
 		91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */ = {isa = PBXFileReference; lastKnownFileType = audio.aiff; path = testread.aiff; sourceTree = "<group>"; };
 		9EA6522BD5DD93CB3B66886F /* CueLineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueLineApp.swift; sourceTree = "<group>"; };
@@ -62,6 +64,7 @@
 		0D5A89AFA459DE688EFF61D7 /* Prompter */ = {
 			isa = PBXGroup;
 			children = (
+				6C96803237B112BF97E1A506 /* CameraManager.swift */,
 				0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */,
 				5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */,
 				72E6562C446F5091A57C43D6 /* PrompterTabView.swift */,
@@ -247,6 +250,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				57FE86759BC1731E07589B1A /* CameraManager.swift in Sources */,
 				B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */,
 				E7417E80CFE031D8B7E555C2 /* CueLineApp.swift in Sources */,
 				EB53DDDBB149DD08EB7A683E /* LibraryView.swift in Sources */,
@@ -276,8 +280,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，方便你边看镜头边读稿。画面不会被录制或上传。";
+				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "CueLine 需要权限将录制的视频和拍摄的照片保存到相册。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -359,8 +364,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，方便你边看镜头边读稿。画面不会被录制或上传。";
+				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "CueLine 需要权限将录制的视频和拍摄的照片保存到相册。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

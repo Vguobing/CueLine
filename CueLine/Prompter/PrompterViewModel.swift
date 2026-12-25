@@ -104,11 +104,11 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 拖把手移动浮窗（浮窗组 = 提词框 + 工具胶囊）
+    /// 拖把手移动浮窗（浮窗组 = 录制簇 + 提词框 + 工具胶囊）
     func movePanel(by translation: CGSize) {
         if panelDragBase == nil { panelDragBase = panelCenter }
         guard let base = panelDragBase else { return }
-        let groupHalfHeight = panelSize.height / 2 + 46
+        let groupHalfHeight = panelSize.height / 2 + 100
         let x = max(panelSize.width / 2 + 8, min(viewportSize.width - panelSize.width / 2 - 8, base.x + translation.width))
         let y = max(groupHalfHeight + 52, min(viewportSize.height - groupHalfHeight - 8, base.y + translation.height))
         panelCenter = CGPoint(x: x, y: y)
