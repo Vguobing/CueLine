@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CueLine 功能标注图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, "PingFang SC", sans-serif; }
+  body { background: #1a1a2e; color: #eee; padding: 24px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #8892b0; font-size: 13px; margin-bottom: 20px; }
+  .wrap { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { position: relative; width: 390px; height: 760px; background: #000; border-radius: 40px; border: 6px solid #333; overflow: hidden; flex-shrink: 0; }
+  .cam { position: absolute; inset: 0; background: linear-gradient(160deg, #4a4a55 0%, #2a2a33 45%, #55504a 70%, #3a3a42 100%); }
+  .cam::after { content: ""; position: absolute; inset: 0; background:
+    linear-gradient(#ffffff22 1px, transparent 1px) 0 0/100% 33.3%,
+    linear-gradient(90deg, #ffffff22 1px, transparent 1px) 0 0/33.3% 100%; }
+  .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 44px; background: #000; display: flex; align-items: center; padding: 0 14px; gap: 8px; z-index: 5; }
+  .badge { background: #14532d; color: #4ade80; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+  .mic { color: #9ca3af; font-size: 12px; }
+  .levelbar { width: 64px; height: 5px; background: #ffffff40; border-radius: 999px; overflow: hidden; }
+  .levelfill { width: 45%; height: 100%; background: #22c55e; }
+  .cam-msg { margin-left: auto; color: #d1d5db; font-size: 11px; }
+  .rec-top { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); }
+  .panel { position: absolute; top: 150px; left: 28px; right: 28px; height: 300px; background: rgba(0,0,0,.55); border-radius: 24px; padding-top: 10px; }
+  .handle { width: 40px; height: 5px; background: rgba(255,255,255,.4); border-radius: 999px; margin: 0 auto 8px; }
+  .ptext { padding: 0 14px; font-size: 21px; font-weight: 600; line-height: 42px; color: #fff; overflow: hidden; height: 250px; }
+  .l1 { background: rgba(213,185,140,.85); color: #111; border-radius: 8px; display: inline-block; padding: 0 6px; }
+  .l-dim { color: rgba(255,255,255,.55); }
+  .wave { position: absolute; right: 10px; bottom: 10px; width: 42px; height: 42px; border-radius: 50%; background: #eb5c52; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .pill { position: absolute; left: 50%; transform: translateX(-50%); top: 462px; background: rgba(255,255,255,.92); border-radius: 999px; display: flex; padding: 8px 14px; gap: 4px; }
+  .pbtn { width: 38px; height: 32px; display: flex; align-items: center; justify-content: center; color: #111827; font-size: 15px; border-radius: 8px; }
+  .rec-bottom { position: absolute; bottom: 92px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 34px; }
+  .rec-main { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #2b2b2b; background: #ff3b30; display: flex; align-items: center; justify-content: center; }
+  .rec-side { width: 46px; height: 46px; border-radius: 50%; background: rgba(80,80,80,.75); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .tabbar { position: absolute; bottom: 0; left: 0; right: 0; height: 62px; background: rgba(20,20,20,.9); display: flex; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; gap: 3px; color: #8e8e93; }
+  .tab.active { color: #0a84ff; }
+  .toast { position: absolute; top: 508px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.8); color: #fff; font-size: 13px; font-weight: 600; padding: 8px 18px; border-radius: 999px; }
+  /* 标注 */
+  .tag { position: absolute; z-index: 9; background: #facc15; color: #111; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .tag b { color: #b91c1c; }
+  .line { position: absolute; z-index: 8; height: 0; border-top: 2px dashed #facc15; }
+  .legend { background: #16213e; border: 1px solid #2a3b5c; border-radius: 14px; padding: 18px 22px; min-width: 380px; }
+  .legend h2 { font-size: 17px; margin: 14px 0 8px; color: #facc15; }
+  .legend h2:first-child { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 5px 8px; border-bottom: 1px solid #24304d; vertical-align: top; }
+  td:first-child { color: #facc15; font-weight: 700; white-space: nowrap; }
+  td:nth-child(2) { color: #c9d1e8; }
+  .fix { background: #3b1d1d; border-left: 3px solid #ef4444; padding: 10px 14px; border-radius: 8px; margin-top: 16px; font-size: 13px; line-height: 1.7; }
+  .fix b { color: #f87171; }
+</style>
+</head>
+<body>
+<h1>CueLine 功能标注图（提词页）</h1>
+<div class="sub">黄色标签 = 沟通用的专业名称。以后直接说名字，我就知道你指哪里。2026-12-25 · V0.0.018 方案</div>
+<div class="wrap">
+
+  <div class="phone">
+    <div class="cam"></div>
+    <div class="statusbar">
+      <span class="badge">跟随中</span>
+      <span class="mic">🎤</span>
+      <div class="levelbar"><div class="levelfill"></div></div>
+      <span class="cam-msg">视频已存入相册</span>
+      <span class="tag" style="top:-6px; left:6px;">① 跟读状态徽章</span>
+      <span class="tag" style="top:-6px; left:120px;">② 音量条</span>
+      <span class="tag" style="top:30px; right:6px;">③ 相机状态消息</span>
+      <span class="tag" style="top:56px; right:6px;">④ 诊断开关（右上角听诊器）</span>
+    </div>
+    <div class="rec-top"><div class="rec-main" style="width:44px;height:44px;"></div></div>
+    <span class="tag" style="top:66px; left:50%; transform:translateX(-50%); background:#ef4444; color:#fff;">✂ 旧顶部录制钮：删除</span>
+
+    <div class="panel">
+      <div class="handle"></div>
+      <span class="tag" style="top:4px; left:50%; transform:translateX(-50%);">⑤ 拖动把手</span>
+      <div class="ptext">
+        <span class="l1">大家好，欢迎来到自动验证环节。今</span><br>
+        天我们测试智能语音跟读功能。第一<br>
+        条要点，文字必须跟着声音滚动。第<br>
+        二条要点，加词的时候要停下来等待<br>
+        <span class="l-dim">第三条要点，跳读之后要自己找回位</span><br>
+        <span class="l-dim">置。如果这三条都能做到，说明整条</span><br>
+        <span class="l-dim">链路已经打通，感谢观看，验证结束</span>
+      </div>
+      <span class="tag" style="top:80px; right:8px;">⑥ 提词文本区<br>（含锚点高亮条⑦）</span>
+      <div class="wave">〰</div>
+      <span class="tag" style="bottom:10px; right:58px;">⑧ 跟读开关（收进框内右下角）</span>
+    </div>
+
+    <div class="pill">
+      <div class="pbtn">⇈</div><div class="pbtn">⇩</div><div class="pbtn" style="color:#b91c1c;text-decoration:line-through;">❚❚</div><div class="pbtn">↺</div><div class="pbtn">A</div><div class="pbtn" style="font-size:17px;">A</div>
+    </div>
+    <span class="tag" style="top:452px; left:8px;">⑨ 工具胶囊</span>
+    <span class="tag" style="top:448px; left:150px; background:#ef4444; color:#fff;">✂ 播放/暂停键：删除</span>
+    <span class="tag" style="top:448px; right:8px;">⑩ 字号减/加</span>
+
+    <div class="rec-bottom">
+      <div class="rec-side">⏸</div>
+      <div class="rec-main"><div style="width:24px;height:24px;background:#ff3b30;border-radius:6px;"></div></div>
+      <div class="rec-side">📷</div>
+    </div>
+    <span class="tag" style="bottom:180px; left:50%; transform:translateX(-50%);">⑪ 录制簇（挪到底部·原生相机样式）</span>
+    <span class="tag" style="bottom:98px; left:12px;">⑫ 暂停/继续</span>
+    <span class="tag" style="bottom:22px; left:50%; transform:translateX(-50%);">⑬ 录制/停止按钮</span>
+    <span class="tag" style="bottom:98px; right:12px;">⑭ 拍照按钮</span>
+
+    <div class="toast">语音跟踪已开启</div>
+    <span class="tag" style="top:478px; right:60px;">⑮ 状态提示 Toast</span>
+
+    <div class="tabbar">
+      <div class="tab">📄<span>稿件库</span></div>
+      <div class="tab active">🔍<span>提词</span></div>
+      <div class="tab">⚙️<span>设置</span></div>
+    </div>
+    <span class="tag" style="bottom:66px; left:50%; transform:translateX(-50%);">⑯ 底部标签栏</span>
+  </div>
+
+  <div class="legend">
+    <h2>名词表（照这个叫，沟通零歧义）</h2>
+    <table>
+      <tr><td>① 跟读状态徽章</td><td>左上角胶囊：「跟随中 / 等待续读 / 找回位置中 / 已读完」</td></tr>
+      <tr><td>② 音量条</td><td>麦克风音量指示条，随声音跳动</td></tr>
+      <tr><td>③ 相机状态消息</td><td>「视频已存入相册」「照片已存入相册」等提示</td></tr>
+      <tr><td>④ 诊断开关</td><td>右上角听诊器图标，点开诊断面板（改为悬浮层，不再挤动布局）</td></tr>
+      <tr><td>⑤ 拖动把手</td><td>浮窗顶部小横条，拖它移动整个浮窗</td></tr>
+      <tr><td>⑥ 提词文本区</td><td>浮窗内的稿子文字（长文只在框内上下滚动，绝不溢出）</td></tr>
+      <tr><td>⑦ 锚点高亮条</td><td>当前朗读行的米金色高亮；跟读激活后变为淡白条</td></tr>
+      <tr><td>⑧ 跟读开关</td><td>浮窗右下角声波按钮：开=红底，关=白底（唯一语音跟读开关）</td></tr>
+      <tr><td>⑨ 工具胶囊</td><td>浮窗下方白色胶囊条</td></tr>
+      <tr><td>⑩ 字号减 / 字号加</td><td>胶囊最右两个 A 按钮</td></tr>
+      <tr><td>⑪ 录制簇</td><td>挪到底部、原生相机样式（见下方红色说明）</td></tr>
+      <tr><td>⑫ 暂停按钮</td><td>录制中暂停，再点继续</td></tr>
+      <tr><td>⑬ 录制/停止按钮</td><td>大红包+深圈：点开始录制，录制中变红方块，点停止保存到相册</td></tr>
+      <tr><td>⑭ 拍照按钮</td><td>拍一张前置照片存相册</td></tr>
+      <tr><td>⑮ 状态提示 Toast</td><td>切换开关时弹出的临时提示（1.6 秒消失）</td></tr>
+      <tr><td>⑯ 底部标签栏</td><td>稿件库 / 提词 / 设置 三个主页面切换</td></tr>
+    </table>
+
+    <div class="fix">
+      <b>本轮改动（你圈出来的）：</b><br>
+      ✂ 顶部红色录制小圆点 → 删除（录制挪到底部⑪）<br>
+      ✂ 工具胶囊里的播放/暂停键 → 删除（跟读开关只留⑧一个，天然联动）<br>
+      ✂ 诊断面板 → 改悬浮层，顶部状态条固定不跳<br>
+      ✂ 跟读开关 → 收进框内右下角，不溢出框<br>
+      ✂ 录制簇 → 原生相机样式大红包，挪到屏幕底部
+    </div>
+  </div>
+</div>
+</body>
+</html>
