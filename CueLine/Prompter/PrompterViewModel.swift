@@ -42,7 +42,12 @@ final class PrompterViewModel {
     func showToast(_ text: String) {
         toast = text
         toastTask?.cancel()
+        #if DEBUG
+        // UI 测试模式延长存活时长，便于自动化断言
         let lifetime: Duration = VoiceTestHarness.isUITestMode ? .seconds(10) : .seconds(1.6)
+        #else
+        let lifetime: Duration = .seconds(1.6)
+        #endif
         toastTask = Task {
             try? await Task.sleep(for: lifetime)
             if !Task.isCancelled { toast = "" }
@@ -224,6 +229,7 @@ final class PrompterViewModel {
     func startVoice() {
         // 同步幂等：异步权限流程期间重复调用直接忽略（防多实例/多引擎）
         guard !isEngineActive, !isStartingVoice else { return }
+        #if DEBUG
         // UI 测试模式：模拟启动（跳过权限与音频后端，专注验证 UI 机制）
         if VoiceTestHarness.isUITestMode {
             isEngineActive = true
@@ -231,6 +237,7 @@ final class PrompterViewModel {
             userWantsVoice = true
             return
         }
+        #endif
         userWantsVoice = true
         isStartingVoice = true
         statusMessage = ""
@@ -487,7 +494,8 @@ final class PrompterViewModel {
         print("[CueLine] jumpToEnd 触发, breakResult=\(breakResult != nil ? "\(breakResult!.lines.count) 行" : "nil")")
         guard let br = breakResult, !br.lines.isEmpty else { return }
         let lastToken = max(0, scriptIndex.tokens.count - 1)
-        engine.takeover(cursor: lastToken, currentCumulative: "")
+        // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
+        engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
         scroller.seek(to: maxOffset(), maxOffset: maxOffset())
         lastTickDate = nil
         showToast("已跳到末尾（共 \(br.lines.count) 行）")

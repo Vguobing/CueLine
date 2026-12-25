@@ -1,3 +1,10 @@
+## V0.0.028（2026-12-25）
+
+- **修复 Release 构建失败（P0）**：`VoiceTestHarness` 被 `#if DEBUG` 包裹，但 `PrompterViewModel` 两处无保护引用导致 Release 编译报 `cannot find 'VoiceTestHarness' in scope`。补上 `#if DEBUG` 后 Release 产物验证通过
+- **修复「8 秒单调保持期」实际未生效（P0）**：`holdUntil` 只在死代码 `consumeFull` 里被读取，实际跟读路径 `consume()` 从不读它。保持期检查已真正接入 `consume()`，手动跳转后不再被重锚定拉回（TDD-8 覆盖）
+- **修复 jumpToEnd 历史重灌（P0）**：跳到最后一句传空语音上下文，下一句语音被当成全部新增量导致游标乱跳。已与 jumpToTop 一致传 `lastCumulative`
+- 清理死代码 `stateBadge`、`ensureReady`；修复 `startRecording` 失败时的音频会话引用计数泄漏；`photoOutput` 冗余强解包改为复用 `image`
+
 ## V0.0.027（2026-12-25）
 
 - **修复手动滑动失灵（P0）**：跟读常驻后滚动控制器每帧覆盖手指位置——拖动/按钮设置的任何位置 16ms 后被拉回。修复：拖动期间控制器让位给手指（guard isHeldByUser）；拖动手势移到稳定的 TimelineView 节点（原挂在每帧重建的内容上，跟踪到一半即被销毁）

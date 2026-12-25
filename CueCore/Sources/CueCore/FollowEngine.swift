@@ -147,7 +147,9 @@ public final class FollowEngine: @unchecked Sendable {
             // 持续有语音但匹配不上（穿插/跳读）达到时限 → 尝试特征短语重锚定。
             // 等待与待重锚定两种状态都持续重试；静音期间不会进入本分支（静音时无新增量）。
             if (state == .waiting || state == .lost), let since = waitingSince {
-                if now.timeIntervalSince(since) >= params.reanchorAfterSeconds {
+                // 手动跳转保持期：期间游标原地等用户读到附近，禁止重锚定把游标拉走（P0-2）
+                let inHold = holdUntil.map { now < $0 } ?? false
+                if !inHold && now.timeIntervalSince(since) >= params.reanchorAfterSeconds {
                     tryReanchor(at: now)
                 }
             }

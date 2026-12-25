@@ -122,22 +122,6 @@ struct PrompterView: View {
         .truncationMode(.tail)
     }
 
-    @ViewBuilder
-    private func stateBadge(_ vm: PrompterViewModel) -> some View {
-        let (text, color): (String, Color) = switch vm.state {
-        case .following: ("跟随中", .green)
-        case .waiting: ("等待续读", .yellow)
-        case .lost: ("找回位置中", .orange)
-        case .finished: ("已读完", .blue)
-        }
-        Text(text)
-            .font(.caption).bold()
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(color.opacity(0.25))
-            .foregroundStyle(color)
-            .clipShape(Capsule())
-    }
-
     // MARK: 提词区
 
     private func teleprompterArea(_ vm: PrompterViewModel) -> some View {

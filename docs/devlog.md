@@ -36,13 +36,26 @@
 - UI 修补：删顶部红点、删胶囊重复播放键、诊断改悬浮层、跟读开关入框右下角、防溢出、音量动画
 - App 内「版本与更新」页；GitHub 公开仓库建立；本 devlog 建立
 
+## 2026-12-25 晚间（V0.0.019 → V0.0.028）
+
+### 核心结论（踩坑复盘）
+- 「跟读不动」的真凶是**音频会话 `mode: .measurement`**：它会关闭 iOS 的 AGC/语音处理，麦克风电平只有 0.05~0.08，SFSpeechRecognizer 认不出中文。改成 `.videoRecording`（对齐 open-prompter 的 AudioSessionCoordinator）后真机回灌游标 0→104、音量条满格。**不是模型缺失，不是算法问题。**
+- 第二真凶是**全文对齐 `consumeFull`**：SpeechAnalyzer 的 volatile 大改写迫使早期走全文 DP 对齐，「如果」「大家」这类常见词会把游标一口气弹到稿子中后段然后卡死。架构已切到 `SFSpeechRecognizer` + `consume()` 窄窗口增量对齐（QCam 同款已知稿约束方案）。
+
+### 本轮审查修复（V0.0.028）
+- P0：Release 构建失败（`VoiceTestHarness` 被 `#if DEBUG` 包裹，但 `PrompterViewModel` 两处无保护引用）→ 补 `#if DEBUG`，Release 产物验证通过
+- P0：「8 秒单调保持期」实际无效（`holdUntil` 只在死代码 `consumeFull` 里读，`consume()` 路径不读）→ 在 `consume()` 重锚定前加 holdUntil 检查，TDD-8 覆盖
+- P0：`jumpToEnd` 传空串导致历史重灌 → 与 `jumpToTop` 一致传 `lastCumulative`
+- P1：删死代码 `stateBadge` / `ensureReady`；`startRecording` 的 `claimCapture` 移到 `isRunning` 检查后（防引用计数泄漏）；`photoOutput` 冗余强解包改为复用 `image`
+
 ## 待办（优先级序）
 
-1. **真机跟读诊断**：用户报告「文字一直没跟」与回灌验证矛盾——需用户读稿 60 秒 + 实时日志定位真实麦克风路径（疑似相机/音频会话冲突）
-2. 引擎预热期游标迟滞（5~10 秒后突发追赶）打磨
-3. 来电/切后台中断恢复（PRD F-03 要求）
-4. docx/pdf 导入、分段跳转 UI、跟读会话日志、首次启动引导页
-5. 精度打磨：用用户真实稿件标定 TuningParams 预设
+1. 用户真机复测 V0.0.028：跟读逐字推进、跳转保持期、音量条、按钮、上下滑动
+2. UI 测试 2 条因无障碍框缓存未过（`voiceToggle` 按钮 `.overlay` 在 `.clipped()` 面板上 frame 错位）→ 需定位无障碍框与视觉框不一致
+3. 引擎预热期游标迟滞（5~10 秒后突发追赶）打磨
+4. 来电/切后台中断恢复（PRD F-03 要求）
+5. docx/pdf 导入、分段跳转 UI、跟读会话日志、首次启动引导页
+6. 精度打磨：用用户真实稿件标定 TuningParams 预设
 
 ## 已知坑（给后来者）
 
