@@ -362,7 +362,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -378,7 +378,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.045;
+				MARKETING_VERSION = 0.0.046;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
@@ -468,7 +468,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -484,7 +484,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.045;
+				MARKETING_VERSION = 0.0.046;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;

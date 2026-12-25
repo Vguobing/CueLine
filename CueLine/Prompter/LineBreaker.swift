@@ -1,9 +1,11 @@
 import UIKit
 import CueCore
 
-/// 手动换行器：按测量的 token 宽度把稿件折成屏幕行，
-/// 输出「token 索引 → 行号」映射，滚动目标由此精确计算（无 TextKit 依赖）。
-/// 宽度估算必须包含 token 之间的标点间隙，否则行会被系统截断成「…」。
+/// 断行器：把稿件折成屏幕行，输出「token 索引 → 行号」映射，滚动目标由此精确计算（无 TextKit 依赖）。
+/// - 宽度兜底：按测量的 token 宽度折行；宽度估算必须包含 token 之间的标点间隙，否则行会被系统截断成「…」。
+/// - 智能自动断行（待办 2，`smartBreak: true`）：先按标点「气口」切意群（CueCore.SmartLineBreak），
+///   每意群约 7–11 字一行；超长句均衡切分；再叠加宽度兜底（字号调大放不下时照常折行）。
+///   只影响显示排版，不改稿件原文。
 struct LineBreaker {
     struct Result {
         /// 每行的 token 索引列表
@@ -14,10 +16,15 @@ struct LineBreaker {
         let lineOfToken: [Int]
     }
 
-    static func breakLines(script: ScriptIndex, font: UIFont, maxWidth: CGFloat) -> Result {
+    static func breakLines(script: ScriptIndex, font: UIFont, maxWidth: CGFloat, smartBreak: Bool = false) -> Result {
         let raw = script.rawText as NSString
         let attrs: [NSAttributedString.Key: Any] = [.font: font]
         let usable = maxWidth - 4 // 安全边距，防四舍五入溢出
+
+        // 智能自动断行：标点气口 + 超长意群均衡切分 → 需要「在该 token 之前换行」的下标集合
+        let smartBreaks: Set<Int> = smartBreak
+            ? SmartLineBreak.breakBeforeTokenIndices(rawText: script.rawText, tokens: script.tokens)
+            : []
 
         var tokenWidths: [CGFloat] = []
         tokenWidths.reserveCapacity(script.tokens.count)
@@ -33,7 +40,8 @@ struct LineBreaker {
             if gapEnd > gapStart {
                 let gap = raw.substring(with: NSRange(gapStart..<gapEnd))
                 gapWidths[i] = (gap as NSString).size(withAttributes: attrs).width
-                gapHasNewline[i] = gap.contains("\n") || gap.contains("\r")
+                // 按 Unicode 标量判换行：Swift 里 "\r\n" 是单个 Character，contains("\n") 会漏掉 CRLF 手打换行
+                gapHasNewline[i] = gap.unicodeScalars.contains { $0 == "\n" || $0 == "\r" }
             }
         }
 
@@ -52,10 +60,15 @@ struct LineBreaker {
             // 用户手打的换行符：强制换行，保留原始排版（否则挤成一坨）
             if gapHasNewline[i], !current.isEmpty {
                 flush()
+            } else if smartBreaks.contains(i), !current.isEmpty {
+                // 智能断行断点（标点气口 / 超长句均衡切分）：强制换行
+                flush()
             }
-            let add = gapWidths[i] + tokenWidths[i]
+            // 行首 token 之前的间隙（标点）既不在本行显示文本里（lineTexts 从 token 起取），也不该占本行宽度
+            var add = (current.isEmpty ? 0 : gapWidths[i]) + tokenWidths[i]
             if currentWidth + add > usable, !current.isEmpty {
                 flush()
+                add = tokenWidths[i] // 换行后本 token 成了行首：前导标点间隙同样不计宽
             }
             current.append(i)
             lineOfToken[i] = lines.count

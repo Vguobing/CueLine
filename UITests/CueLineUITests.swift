@@ -24,7 +24,7 @@ final class CueLineUITests: XCTestCase {
         let el = canvasElement()
         guard el.exists else { return nil }
         let label = el.label
-        // 格式: offset-N cursor-M run-true/false mode-xxx
+        // 格式: offset-N cursor-M run-true/false mode-xxx lines-K（V0.0.046 起末尾多 lines- 行数）
         guard label.hasPrefix("offset-") else { return nil }
         let parts = label.split(separator: " ")
         var offset: Int?
@@ -40,6 +40,16 @@ final class CueLineUITests: XCTestCase {
     }
 
     private func currentOffset() -> Int? { probe()?.offset }
+
+    /// 读取探针 label 里的 lines-K（当前断行后的总行数）
+    private func linesCount() -> Int? {
+        let el = canvasElement()
+        guard el.exists else { return nil }
+        for part in el.label.split(separator: " ") where part.hasPrefix("lines-") {
+            return Int(part.dropFirst("lines-".count))
+        }
+        return nil
+    }
 
     private func waitForReady() {
         // 跟读常驻：进入提词页自动开启，等跟读开关出现即视为就绪
@@ -133,6 +143,38 @@ final class CueLineUITests: XCTestCase {
         XCTAssertTrue(reset.exists)
         reset.tap()
         // 收起菜单：再点一次「更多」
+        more.tap()
+    }
+
+    /// 用户旅程 5（V0.0.046）：智能自动断行开关（⋯ 更多 → 显示设置 → 智能断行）→ 行数变化 → 开回还原
+    func testSmartLineBreakToggle() throws {
+        waitForReady()
+        sleep(1)
+        guard let onLines = linesCount() else {
+            XCTFail("探针未读到 lines- 行数")
+            return
+        }
+        print("[UITEST] 智能断行开 行数=\(onLines)")
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        more.tap()
+        let display = app.buttons["menuDisplay"].firstMatch
+        XCTAssertTrue(display.waitForExistence(timeout: 5), "显示设置菜单项不存在")
+        display.tap()
+        let toggle = app.buttons["smartBreakToggle"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "智能断行开关不存在")
+        toggle.tap()
+        sleep(1)
+        let offLines = linesCount()
+        print("[UITEST] 智能断行关 行数=\(String(describing: offLines))")
+        XCTAssertNotNil(offLines, "关闭后探针未读到行数")
+        XCTAssertNotEqual(offLines, onLines, "关闭智能断行后行数应变化（回退为纯宽度折行）")
+        toggle.tap()
+        sleep(1)
+        let onAgain = linesCount()
+        print("[UITEST] 重新开启 行数=\(String(describing: onAgain))")
+        XCTAssertEqual(onAgain, onLines, "重新开启智能断行后行数应还原")
+        app.buttons["menuBack"].firstMatch.tap()
         more.tap()
     }
 }

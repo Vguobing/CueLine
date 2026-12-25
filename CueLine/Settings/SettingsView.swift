@@ -10,6 +10,7 @@ struct SettingsView: View {
     }
     // 默认值与提词页 / PrompterViewModel 统一（QCam：字号 33；锚点 0.56；滚动速度档位 13 → 78 pt/s）
     @AppStorage("fontSize") private var fontSize = 33.0
+    @AppStorage("autoLineBreak") private var autoLineBreak = true
     @AppStorage("readLineFraction") private var readLineFraction = 0.56
     @AppStorage("featherFraction") private var featherFraction = 0.13
     @AppStorage("autoSpeed") private var autoSpeed = 78.0
@@ -38,6 +39,9 @@ struct SettingsView: View {
                         Text("\(Int(featherFraction * 100))%").monospacedDigit().frame(width: 44)
                     }
                     Text("柔缓度越大滚动越顺滑（跟得松），越小越紧贴。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("智能自动断行", isOn: $autoLineBreak)
+                    Text("在逗号、句号等气口处自动换行（每行约 7–11 字）；只影响显示排版，不改稿件原文。提词页「⋯ → 显示设置」里也能开关。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 

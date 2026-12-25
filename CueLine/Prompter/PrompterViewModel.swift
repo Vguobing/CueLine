@@ -106,6 +106,8 @@ final class PrompterViewModel {
     var autoSpeed: CGFloat = 78
     var mirrorH = false
     var mirrorV = false
+    /// 「autoLineBreak」智能自动断行（待办 2）：按标点气口换行、每行约 7–11 字；只影响显示排版，不改稿件原文
+    var autoLineBreak: Bool = true
 
     // MARK: 布局缓存
     private(set) var breakResult: LineBreaker.Result?
@@ -259,6 +261,15 @@ final class PrompterViewModel {
         pinOffsetToTarget()
     }
 
+    /// 智能自动断行开关（「⋯ → 显示设置」子面板 / 设置页共用 @AppStorage("autoLineBreak")）：
+    /// 重排断行 → 立即生效 → 锚点自洽
+    func setAutoLineBreak(_ on: Bool) {
+        guard autoLineBreak != on else { return }
+        autoLineBreak = on
+        UserDefaults.standard.set(on, forKey: "autoLineBreak")
+        typographyChanged()
+    }
+
     /// 外部（设置页）改动滚动速度
     func setAutoSpeed(_ speed: CGFloat) {
         let clamped = max(6, min(180, speed))
@@ -348,7 +359,7 @@ final class PrompterViewModel {
         let font = UIFont.systemFont(ofSize: effectiveFontSize, weight: .semibold)
         let width = isStageMode ? viewportSize.width : panelSize.width
         let usable = max(1, width - textInsetX * 2)
-        breakResult = LineBreaker.breakLines(script: scriptIndex, font: font, maxWidth: usable)
+        breakResult = LineBreaker.breakLines(script: scriptIndex, font: font, maxWidth: usable, smartBreak: autoLineBreak)
         layoutRevision += 1
     }
 
@@ -921,7 +932,7 @@ final class PrompterViewModel {
     private func updateProbeLabelIfNeeded(force: Bool = false) {
         #if DEBUG
         guard let canvas else { return }
-        let label = "offset-\(Int(scrollOffset)) cursor-\(engine.cursor) run-\(isRunning) mode-\(mode.rawValue)"
+        let label = "offset-\(Int(scrollOffset)) cursor-\(engine.cursor) run-\(isRunning) mode-\(mode.rawValue) lines-\(breakResult?.lines.count ?? -1)"
         if label == lastProbeLabel {
             probeUpdatePending = false
             return

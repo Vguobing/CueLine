@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.045**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 + 底部主控胶囊改版/文字居中留白/动态声波/地基第一批 已完成）｜ 下一步：待办 2 智能自动断行、美颜、Phase 5 验收基建（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.046**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 + 底部主控胶囊改版/文字居中留白/动态声波/地基第一批 + 智能自动断行 已完成）｜ 下一步：美颜、Phase 5 验收基建、AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -11,7 +11,7 @@
 | [`工作手册.md`](工作手册.md) | **唯一权威**：架构、现状、踩坑、验证命令、路线图 |
 | [`docs/qcam-对标笔记.md`](docs/qcam-对标笔记.md) | QCam 真机实测结论 + 差距表（截图在 `docs/qcam-参考截图/`） |
 | [`docs/devlog.md`](docs/devlog.md) | 实时工作记录 |
-| [`docs/待办.md`](docs/待办.md) | 用户真机反馈整理的待办（文字位置 / 自动断行 / 动态声波 / 工具条改版 / AI 与上架地基） |
+| [`docs/待办.md`](docs/待办.md) | 用户真机反馈整理的待办（文字位置 / 自动断行 / 动态声波 / 工具条改版 / AI 与上架地基 / 美颜） |
 | [`docs/设计-底部工具条与录制键.md`](docs/设计-底部工具条与录制键.md) | 底部主控胶囊 + 录制键改版设计提案（待拍板） |
 | [`docs/地基-AI与上架.md`](docs/地基-AI与上架.md) | AI 端口 / 收费权益 / 数据模型 / 上架合规 六个月规划（待沟通） |
 | [`PRD.md`](PRD.md) | 原始需求边界 |
@@ -22,8 +22,8 @@
 
 ```
 CueCore/            平台无关引擎包（纯 Swift）
-  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · ScriptAssistant · Entitlements
-  Tests/            55 项单元测试
+  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements
+  Tests/            67 项单元测试
 CueLine/            iOS App（SwiftUI，iOS 17+）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Voice/            SFSpeechRecognizer 端侧识别

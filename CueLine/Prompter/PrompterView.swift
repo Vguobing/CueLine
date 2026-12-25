@@ -250,6 +250,7 @@ struct PrompterView: View {
     @AppStorage("lineHeightRatio") private var storedLineHeightRatio = 1.15
     @AppStorage("textMargin") private var storedTextMargin = 0.10
     @AppStorage("textAlign") private var storedTextAlign = "left"
+    @AppStorage("autoLineBreak") private var storedAutoLineBreak = true
     @AppStorage("autoSpeed") private var storedAutoSpeed = 78.0
     @AppStorage("featherFraction") private var storedFeatherFraction = 0.13
     @AppStorage("readLineFraction") private var storedReadLineFraction = 0.56
@@ -287,6 +288,7 @@ struct PrompterView: View {
         var lineHeightRatio: Double
         var textMargin: Double
         var textAlign: String
+        var autoLineBreak: Bool
         var autoSpeed: Double
         var featherFraction: Double
         var readLineFraction: Double
@@ -302,6 +304,7 @@ struct PrompterView: View {
             lineHeightRatio: storedLineHeightRatio,
             textMargin: storedTextMargin,
             textAlign: storedTextAlign,
+            autoLineBreak: storedAutoLineBreak,
             autoSpeed: storedAutoSpeed,
             featherFraction: storedFeatherFraction,
             readLineFraction: storedReadLineFraction,
@@ -319,6 +322,7 @@ struct PrompterView: View {
         if new.lineHeightRatio != old.lineHeightRatio { vm.setLineHeightRatio(CGFloat(new.lineHeightRatio)) }
         if new.textMargin != old.textMargin { vm.setTextMargin(CGFloat(new.textMargin)) }
         if new.textAlign != old.textAlign { vm.setTextAlign(TextAlign(rawValue: new.textAlign) ?? .left) }
+        if new.autoLineBreak != old.autoLineBreak { vm.setAutoLineBreak(new.autoLineBreak) }
         if new.autoSpeed != old.autoSpeed { vm.setAutoSpeed(CGFloat(new.autoSpeed)) }
         if new.featherFraction != old.featherFraction { vm.setFeatherFraction(CGFloat(new.featherFraction)) }
         if new.readLineFraction != old.readLineFraction { vm.setReadLineFraction(CGFloat(new.readLineFraction)) }
@@ -362,6 +366,7 @@ struct PrompterView: View {
         model.lineHeightRatio = CGFloat(storedLineHeightRatio)
         model.textMargin = CGFloat(storedTextMargin)
         model.textAlign = TextAlign(rawValue: storedTextAlign) ?? .left
+        model.autoLineBreak = storedAutoLineBreak
         model.autoSpeed = CGFloat(storedAutoSpeed)
         model.setFeatherFraction(CGFloat(storedFeatherFraction))
         model.setReadLineFraction(CGFloat(storedReadLineFraction))
@@ -686,9 +691,9 @@ struct BottomControlBar: View {
     private func syncExpandedReserve() {
         switch menu {
         case .closed: vm.setExpandedPanelReserve(0)
-        case .root: vm.setExpandedPanelReserve(280)      // 7 行主菜单
-        case .display: vm.setExpandedPanelReserve(170)   // 返回行 + 4 行
-        case .speed: vm.setExpandedPanelReserve(64)      // 返回行 + 1 行
+        case .root: vm.setExpandedPanelReserve(300)       // 7 行主菜单（菜单卡 ~320pt，浮窗拖到底也不重叠）
+        case .display: vm.setExpandedPanelReserve(250)    // 返回行 + 5 行（含智能断行开关）
+        case .speed: vm.setExpandedPanelReserve(70)       // 返回行 + 1 行
         case .appearance: vm.setExpandedPanelReserve(100) // 返回行 + 2 行
         }
     }
@@ -780,6 +785,7 @@ struct BottomControlBar: View {
                            onMinus: { vm.setTextMargin(vm.textMargin - 0.01) },
                            onPlus: { vm.setTextMargin(vm.textMargin + 0.01) })
                 alignRow
+                smartBreakRow
             case .teleprompter:
                 settingRow(icon: "circle.lefthalf.filled", title: "不透明度",
                            value: "\(Int((vm.panelOpacity * 100).rounded()))%",
@@ -804,6 +810,51 @@ struct BottomControlBar: View {
         }
         .padding(.top, 2)
         .padding(.bottom, 4)
+    }
+
+    /// 智能自动断行开关行（待办 2）：按标点气口换行、每行约 7–11 字；只影响显示排版，不改稿件
+    private var smartBreakRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.turn.down.left")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.7))
+                .frame(width: 18)
+            Text("智能断行")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.9))
+            Spacer(minLength: 8)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                vm.setAutoLineBreak(!vm.autoLineBreak)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(vm.autoLineBreak ? "开" : "关")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .monospacedDigit()
+                        .frame(width: 16)
+                    ZStack(alignment: vm.autoLineBreak ? .trailing : .leading) {
+                        Capsule()
+                            .fill(vm.autoLineBreak ? PrompterPalette.accentRed : Color.white.opacity(0.22))
+                            .frame(width: 40, height: 24)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 18, height: 18)
+                            .padding(.horizontal, 3)
+                            .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                    }
+                    .frame(width: 40, height: 24)
+                }
+                .padding(.leading, 8)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableControlStyle())
+            .accessibilityIdentifier("smartBreakToggle")
+            .accessibilityLabel("智能断行")
+            .accessibilityValue(vm.autoLineBreak ? "开" : "关")
+        }
+        .frame(height: 38)
     }
 
     private func panelHeightTitle(_ level: Int) -> String {
