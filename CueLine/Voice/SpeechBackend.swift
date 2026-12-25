@@ -249,6 +249,9 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         // 音频来源：DEBUG 音频回灌（端到端验证）或麦克风
         #if DEBUG
         if let feedURL = VoiceTestHarness.audioFileURL {
+            // 关键：回灌不走麦克风，但 SpeechAnalyzer 依赖已激活的音频会话才能产出结果
+            // （此前靠相机音频输入的副作用激活，挪走后必须显式激活）
+            AudioSessionCoordinator.shared.claimCapture()
             Self.startFileFeed(url: feedURL, analyzerFormat: analyzerFormat, into: continuation)
         } else if startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) {
             // 麦克风就绪
