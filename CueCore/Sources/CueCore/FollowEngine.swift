@@ -160,6 +160,9 @@ public final class FollowEngine: @unchecked Sendable {
     /// 增量 delta + 回退机制是按旧引擎的小幅改写设计的，遇到大改写会深撤回并卡死。
     /// 本模式每次拿【完整累积转写】对全文重新对齐一次（QCam/开源同类做法），
     /// 天然免疫改写；单调性由 endPos ≥ cursor - backtrack 保证。
+    /// 连续无推进计数：全量模式下持续匹配不上时，放宽单调门槛允许强证据回退/前跳
+    private var stuckUpdates = 0
+
     public func consumeFull(cumulative: String, at now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
@@ -177,8 +180,19 @@ public final class FollowEngine: @unchecked Sendable {
 
         let tail = Array(speech.suffix(120))
         let result = alignWholeScript(speech: tail, from: cursor)
+        // 单调地板：正常时只许前进（允许小幅回退纠错）；
+        // 连续 4 次更新无推进（环境声污染/误推进卡死）→ 放宽到全稿，用强证据找回真实位置
+        stuckUpdates += 1
+        let floor: Int
+        if stuckUpdates >= 4 {
+            floor = 0
+        } else {
+            floor = max(0, cursor - params.backtrack)
+        }
         if let r = result,
-           r.endPos >= cursor - params.backtrack {
+           r.endPos >= floor {
+            let relaxed = stuckUpdates >= 4
+            stuckUpdates = 0
             cursor = r.endPos
             state = cursor >= script.tokens.count ? .finished : .following
             waitingSince = nil
@@ -187,7 +201,8 @@ public final class FollowEngine: @unchecked Sendable {
             lastMatchedRatio = r.matchedRatio
             pending.removeAll()
             appendEvent(.advance, from: r.startPos, to: r.endPos,
-                        detail: String(format: "全量对齐 匹配%d/%d", r.matched, r.consumed))
+                        detail: String(format: "全量对齐 匹配%d/%d%@", r.matched, r.consumed,
+                                       relaxed ? "（放宽单调找回）" : ""))
         } else {
             // 算法性等待：没有可信锚点就停住（不猜、不抢跑）
             if state == .following {
@@ -355,6 +370,8 @@ public final class FollowEngine: @unchecked Sendable {
         var matched = Array(repeating: Array(repeating: 0, count: span + 1), count: m + 1)
         // endsMatch[i][j]：路径最后一步是否为「匹配」（全量模式终点语义：读到最后一个匹配字）
         var endsMatch = Array(repeating: Array(repeating: false, count: span + 1), count: m + 1)
+        // gapCount[i][j]：路径上跳过的稿件 token 数（全量模式防「匹配开头+空跳到末尾」）
+        var gapCount = Array(repeating: Array(repeating: 0, count: span + 1), count: m + 1)
 
         // 初始：空语音对齐到第 j 位 = 跳过了 j 个稿件 token（防窗口内远端白嫖跳读）
         for j in 0...span {
@@ -369,6 +386,7 @@ public final class FollowEngine: @unchecked Sendable {
                 var bestMatchSum = matchSum[i - 1][jj]
                 var bestMatched = matched[i - 1][jj]
                 var bestEndsMatch = false
+                var bestGaps = gapCount[i - 1][jj]
                 if jj > 0 {
                     let t = script.tokens[lo + jj - 1]
                     let score: Double
@@ -390,6 +408,7 @@ public final class FollowEngine: @unchecked Sendable {
                         bestMatchSum = matchSum[i - 1][jj - 1] + (isMatch ? score : 0)
                         bestMatched = matched[i - 1][jj - 1] + (isMatch ? 1 : 0)
                         bestEndsMatch = isMatch
+                        bestGaps = gapCount[i - 1][jj - 1]
                     }
                     // 3. 稿件跳跃（ASR 漏识别/快读）
                     let vGap = dp[i][jj - 1] + params.scriptGapPenalty
@@ -398,12 +417,14 @@ public final class FollowEngine: @unchecked Sendable {
                         bestMatchSum = matchSum[i][jj - 1]
                         bestMatched = matched[i][jj - 1]
                         bestEndsMatch = false
+                        bestGaps = gapCount[i][jj - 1] + 1
                     }
                 }
                 dp[i][jj] = best
                 matchSum[i][jj] = bestMatchSum
                 matched[i][jj] = bestMatched
                 endsMatch[i][jj] = bestEndsMatch
+                gapCount[i][jj] = bestGaps
             }
         }
 
@@ -439,10 +460,10 @@ public final class FollowEngine: @unchecked Sendable {
                     case .highestAvg:
                         scoreOk = true
                     case .mostEvidence:
-                        // 终点必须是「最后一个动作是匹配」的格子：
-                        // 空跳尾巴不算位置（否则匹配开头+空跳到末尾的路径会赢）
+                        // 终点必须是「最后一个动作是匹配」的格子，且跳跃数不能超过匹配数的 2 倍：
+                        // 双保险防「匹配开头几个字 + 空跳到全文末尾」的垃圾路径
                         scoreOk = endsMatch[i][jj]
-                            && dp[i][jj] >= Double(mc) * params.matchScore * 0.5
+                            && gapCount[i][jj] <= max(4, mc * 2)
                     }
                     if scoreOk {
                         let better: Bool

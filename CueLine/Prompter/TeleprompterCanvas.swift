@@ -32,6 +32,8 @@ struct TeleprompterCanvas: View {
                                             lineIsAnchor: showAnchor && lineIndex == cursorLine))
                             .font(.system(size: vm.fontSize, weight: .semibold))
                             .lineSpacing(0)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85) // 超宽时轻微缩字兜底，绝不横向溢出
                             .frame(height: lh, alignment: .leading)
                             .padding(.horizontal, 12)
                     }

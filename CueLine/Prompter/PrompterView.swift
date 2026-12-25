@@ -51,10 +51,6 @@ struct PrompterView: View {
                     .font(.system(.callout, design: .monospaced).weight(.semibold))
                     .foregroundStyle(camera.isRecording ? Color.red : .secondary)
             }
-            // 跟读状态徽章（跟读开启时显示）
-            if vm.isEngineActive {
-                stateBadge(vm)
-            }
             Spacer()
             statusMessage(vm)
             // 右：音量条（常驻显示，说话跳动、没声音停住）

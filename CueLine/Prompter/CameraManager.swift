@@ -52,6 +52,8 @@ final class CameraManager: NSObject {
     func startRecording() {
         guard !isRecording else { return }
         if movieOutput.isRecording { return }
+        // 录制带声音的前提：音频会话必须处于激活状态（此前录制失败的根因）
+        AudioSessionCoordinator.shared.claimCapture()
         // 录制期间挂上麦克风输入（带声音），结束后立刻卸载（把麦克风还给语音识别）
         if let audioInput, !session.inputs.contains(audioInput) {
             session.beginConfiguration()
@@ -110,7 +112,10 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
         error: Error?
     ) {
         Task { @MainActor in
+            // 录制结束后释放音频会话（把麦克风状态还给语音识别）
+            AudioSessionCoordinator.shared.releaseCapture()
             if let error {
+                print("[CueLine] 录制失败: \(error.localizedDescription)")
                 statusText = "录制失败：\(error.localizedDescription)"
                 return
             }

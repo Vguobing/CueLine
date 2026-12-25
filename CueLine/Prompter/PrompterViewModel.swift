@@ -84,6 +84,11 @@ final class PrompterViewModel {
     // MARK: - 布局
 
     func updateLayout(size: CGSize) {
+        // 布局抖动取证：记录任何实质性尺寸变化
+        if viewportSize != .zero,
+           abs(size.width - viewportSize.width) > 0.5 || abs(size.height - viewportSize.height) > 0.5 {
+            print("[CueLine] 布局尺寸变化: \(viewportSize) → \(size)")
+        }
         viewportSize = size
         // QCam 规格：浮窗约占屏宽 86%、屏高 42%
         panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
