@@ -23,6 +23,7 @@
 		7916E77638D3849DABA6CF90 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 337EFEC16D2D0CE9F6AE876B /* PrivacyInfo.xcprivacy */; };
 		813AFF856C942AD12A1FC768 /* ScriptEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */; };
 		AAD9B47E0F3DE7E69445CF84 /* PrompterCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134217E40D40A896F6392A54 /* PrompterCanvasView.swift */; };
+		AAFA57F73177124B0B197916 /* DouyinReviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91F3461CB66F55306E9BE1A /* DouyinReviewUITests.swift */; };
 		ABB4FC955265488254D55686 /* SampleScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */; };
 		B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */; };
 		BB90D86C90C4043B8216B2FB /* VoiceTestHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */; };
@@ -58,6 +59,7 @@
 		72E6562C446F5091A57C43D6 /* PrompterTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterTabView.swift; sourceTree = "<group>"; };
 		91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */ = {isa = PBXFileReference; lastKnownFileType = audio.aiff; path = testread.aiff; sourceTree = "<group>"; };
 		9EA6522BD5DD93CB3B66886F /* CueLineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueLineApp.swift; sourceTree = "<group>"; };
+		A91F3461CB66F55306E9BE1A /* DouyinReviewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinReviewUITests.swift; sourceTree = "<group>"; };
 		C215046BC5D168C4F5B4F34D /* ScriptItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptItem.swift; sourceTree = "<group>"; };
 		C25209977F782A7EDE6AF18C /* CueLine.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CueLine.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C61A56E46513F22E5E14E166 /* DeviceReviewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReviewUITests.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 			children = (
 				CB3D7A1DE77E1C0397310249 /* CueLineUITests.swift */,
 				C61A56E46513F22E5E14E166 /* DeviceReviewUITests.swift */,
+				A91F3461CB66F55306E9BE1A /* DouyinReviewUITests.swift */,
 				DF678F488AFB64EDB17213D9 /* QCamReviewUITests.swift */,
 			);
 			path = UITests;
@@ -316,6 +319,7 @@
 			files = (
 				31188B25A6D8C85209A98519 /* CueLineUITests.swift in Sources */,
 				55EC4EB36FCBE03AD590EE69 /* DeviceReviewUITests.swift in Sources */,
+				AAFA57F73177124B0B197916 /* DouyinReviewUITests.swift in Sources */,
 				287B9ED9D1F27697A1E4D16D /* QCamReviewUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
