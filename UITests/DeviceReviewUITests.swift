@@ -175,6 +175,35 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(1)
     }
 
+    /// 读画布 accessibilityLabel 完整内容（探针）
+    private func readLabel() -> String {
+        let canvas = app.descendants(matching: .any).matching(identifier: "cueCanvas").firstMatch
+        return canvas.exists ? canvas.label : "(无画布)"
+    }
+
+    /// 审查 6：按钮效果——点末尾/开头/重置，读 offset 验证真的动没动
+    func testJ6_ButtonEffects() {
+        let prompterTab = app.tabBars.buttons["提词"].firstMatch
+        _ = prompterTab.waitForExistence(timeout: 8)
+        prompterTab.tap()
+        waitForReady()
+        sleep(2)
+
+        print("[J6] 初始: \(readLabel())")
+
+        app.buttons["jumpDown"].firstMatch.tap()
+        sleep(2)
+        print("[J6] 点末尾后: \(readLabel())")
+
+        app.buttons["jumpUp"].firstMatch.tap()
+        sleep(2)
+        print("[J6] 点开头后: \(readLabel())")
+
+        app.buttons["resetButton"].firstMatch.tap()
+        sleep(2)
+        print("[J6] 点重置后: \(readLabel())")
+    }
+
     /// 审查 5：录制流程（0.031 录制键无标识，用底部中心坐标点击；录 12 秒 → 停止 → 验证保存提示）
     func testJ5_RecordFlow() {
         let prompterTab = app.tabBars.buttons["提词"].firstMatch
