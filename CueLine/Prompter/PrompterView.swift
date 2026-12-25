@@ -45,27 +45,41 @@ struct PrompterView: View {
 
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 10) {
+            // 左：录制计时（常驻显示，录制时走秒）
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(recordingElapsed(context.date))
+                    .font(.system(.callout, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(camera.isRecording ? Color.red : .secondary)
+            }
+            // 跟读状态徽章（跟读开启时显示）
             if vm.isEngineActive {
                 stateBadge(vm)
-                Image(systemName: "mic.fill")
-                    .font(.caption2)
-                    .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
-                    .scaleEffect(1 + CGFloat(vm.micLevel) * 0.4)
-                Capsule()
-                    .fill(Color.white.opacity(0.25))
-                    .frame(width: 72, height: 6)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.green)
-                            .frame(width: max(3, 72 * CGFloat(vm.micLevel)), height: 6)
-                    }
-                    .animation(.linear(duration: 0.08), value: vm.micLevel)
             }
             Spacer()
             statusMessage(vm)
+            // 右：音量条（常驻显示，说话跳动、没声音停住）
+            Image(systemName: "mic.fill")
+                .font(.caption2)
+                .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
+                .scaleEffect(1 + CGFloat(vm.micLevel) * 0.4)
+            Capsule()
+                .fill(Color.white.opacity(0.25))
+                .frame(width: 72, height: 6)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.green)
+                        .frame(width: max(3, 72 * CGFloat(vm.micLevel)), height: 6)
+                }
+                .animation(.linear(duration: 0.08), value: vm.micLevel)
         }
         .frame(height: 40) // 固定高度：任何内容出现都不跳
         .padding(.horizontal, 14)
+    }
+
+    private func recordingElapsed(_ now: Date) -> String {
+        guard let start = camera.recordingStartDate else { return "00:00" }
+        let sec = Int(now.timeIntervalSince(start))
+        return String(format: "%02d:%02d", sec / 60, sec % 60)
     }
 
     /// 状态消息：相机 > 引擎 > 模型预热，单行省略

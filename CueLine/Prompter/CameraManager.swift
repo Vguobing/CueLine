@@ -13,9 +13,11 @@ final class CameraManager: NSObject {
     private let movieOutput = AVCaptureMovieFileOutput()
     private let photoOutput = AVCapturePhotoOutput()
     private var configured = false
+    private var audioInput: AVCaptureDeviceInput?
 
     private(set) var isRecording = false
     private(set) var isPaused = false
+    private(set) var recordingStartDate: Date?
     var statusText: String = ""
 
     func configureAndStart() {
@@ -32,11 +34,11 @@ final class CameraManager: NSObject {
             statusText = "相机不可用"
             return
         }
-        // 麦克风音频输入：让录制的视频带声音（与语音识别共用麦克风，iOS 支持多消费者）
+        // 关键设计：麦克风音频输入【只在录制期间】挂到相机会话上。
+        // 常驻挂载会和语音识别（AVAudioEngine）抢麦克风，导致跟读收不到声音。
         if let mic = AVCaptureDevice.default(for: .audio),
-           let micIn = try? AVCaptureDeviceInput(device: mic),
-           session.canAddInput(micIn) {
-            session.addInput(micIn)
+           let micIn = try? AVCaptureDeviceInput(device: mic) {
+            audioInput = micIn
         }
         if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
         if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
@@ -50,11 +52,18 @@ final class CameraManager: NSObject {
     func startRecording() {
         guard !isRecording else { return }
         if movieOutput.isRecording { return }
+        // 录制期间挂上麦克风输入（带声音），结束后立刻卸载（把麦克风还给语音识别）
+        if let audioInput, !session.inputs.contains(audioInput) {
+            session.beginConfiguration()
+            if session.canAddInput(audioInput) { session.addInput(audioInput) }
+            session.commitConfiguration()
+        }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("CueLine_\(Int(Date().timeIntervalSince1970)).mov")
         movieOutput.startRecording(to: url, recordingDelegate: self)
         isRecording = true
         isPaused = false
+        recordingStartDate = Date()
     }
 
     func togglePause() {
@@ -77,6 +86,13 @@ final class CameraManager: NSObject {
         movieOutput.stopRecording() // 结束回调里存相册
         isRecording = false
         isPaused = false
+        recordingStartDate = nil
+        // 卸载麦克风输入，让语音识别独占麦克风
+        if let audioInput, session.inputs.contains(audioInput) {
+            session.beginConfiguration()
+            session.removeInput(audioInput)
+            session.commitConfiguration()
+        }
     }
 
     func capturePhoto() {
