@@ -1,6 +1,6 @@
 <title>CueLine 改版视觉稿</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="CueLine 第三轮界面改版视觉稿：底部固定栏 拍摄 文稿 设置，拍摄页上方工具栏 复位 录制 排版 更多，稿件库改名文稿，全屏进更多，文稿页点行编辑 行尾提词，美颜悬浮入口，卡顿诊断与待确认排期">
+<meta name="claude:search" content="CueLine 第三轮界面改版视觉稿（定稿）：底部固定栏 拍摄 文稿 设置，拍摄页上方工具栏 复位 美颜 录制 排版 更多，稿件库改名文稿，全屏进更多，文稿页点行编辑 行尾提词，美颜在复位右边，卡顿诊断与排期">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -182,16 +182,16 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
 .m-track u{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .m-slide b{width:22px;text-align:right;font:600 11.5px var(--latin);color:#fff}
 
-.m-beauty{position:absolute;left:14px;bottom:164px;height:30px;padding:0 11px 0 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,rgba(66,68,78,.74),rgba(22,24,30,.92));border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.05em;z-index:19;box-shadow:0 8px 18px rgba(0,0,0,.45),0 0 0 1px rgba(245,139,176,.16),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-.m-beauty .ic{width:14px;height:14px;color:var(--m-pink)}
-.m-beauty:hover{border-color:rgba(245,139,176,.55)}
+.m-prompter[data-state="layout"] [data-pgo="layout"]{color:var(--m-red)}
+.m-prompter[data-state="beauty"] [data-pgo="beauty"]{color:#f7a3c0}
+.m-key.on-pink{color:#f7a3c0}
+.m-key .ic.m-ic-pink{color:var(--m-pink)}
 
 .m-dock{position:absolute;left:10px;right:10px;bottom:90px;height:66px;display:flex;align-items:center;justify-content:space-around;border-radius:26px;background:linear-gradient(180deg,rgba(70,74,84,.58),rgba(22,24,30,.86));border:1px solid rgba(255,255,255,.2);box-shadow:0 14px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);z-index:21}
 .main-dock{padding:0 2px}
 .tools-dock{padding:0 1px;display:none}
 .m-prompter[data-state="tools"] .main-dock{display:none}
 .m-prompter[data-state="tools"] .tools-dock{display:flex}
-.m-prompter[data-state="layout"] .m-beauty,.m-prompter[data-state="beauty"] .m-beauty,.m-prompter[data-state="layout"] .b5,.m-prompter[data-state="beauty"] .b5{display:none}
 .m-prompter[data-state="layout"] .m-layout{display:block}
 .m-prompter[data-state="beauty"] .m-beauty-panel{display:block}
 .m-key{width:56px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
@@ -204,7 +204,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
 .m-tkey .ic{width:16px;height:16px}
 .m-tkey span{font-size:9px;font-weight:600;letter-spacing:.03em;line-height:1}
 .b{position:absolute;width:17px;height:17px;border-radius:50%;background:#f4f2ed;color:#111418;font:700 10px/17px var(--latin);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:30}
-.b1{left:100px;top:714px}.b2{right:4px;top:638px}.b3{left:48px;top:283px}.b4{left:292px;top:282px}.b5{left:79px;top:588px}
+.b1{left:100px;top:714px}.b2{right:4px;top:638px}.b3{left:48px;top:283px}.b4{left:292px;top:282px}.b5{left:134px;top:640px}
 
 /* ---------- 样机 2：文稿页（纯 HTML 绘制） ---------- */
 .m-script{background:radial-gradient(120% 56% at 50% 0%,#1b1f27 0%,#0c0d10 58%,#08090b 100%)}
@@ -393,7 +393,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <section id="summary" class="hero">
       <div class="kicker"><span class="dot"></span>CueLine · 第三轮界面改版 · 2026-12-26</div>
       <h1>先把样子摆出来，再动手</h1>
-      <p class="lede">这份视觉稿把你最新提的 4 条调整、文稿库的 3 个别扭、还有「美颜要显眼」放在一起讲清楚。中间那两台手机是可以点的：点「排版」「更多」「美颜」，或者点文稿列表里的一行，就能看到改完之后的样子。这一版按你的纠正改过底栏：整条固定铺满、「拍摄」在最左边，点它上方才出现工具栏。现在只是方案，产品代码一行没动。</p>
+      <p class="lede">这份视觉稿把你最新提的 4 条调整、文稿库的 3 个别扭、还有「美颜要显眼」放在一起讲清楚。中间那两台手机是可以点的：点「排版」「更多」「美颜」，或者点文稿列表里的一行，就能看到改完之后的样子。这一版按你最后定的来：底栏整条固定铺满、「拍摄」在最左；点「拍摄」上方出现工具栏——复位 · 美颜 · 录制 · 排版 · 更多，录制正好居中。</p>
       <div class="meta">
         <span><i></i>底图：V0.0.047 真机截图</span>
         <span><i></i>拍摄页 4 种状态 · 文稿页 2 种状态</span>
@@ -403,7 +403,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
         <div class="card">
           <span class="tag"><i style="background:var(--accent)"></i>固定底栏</span>
           <h3>拍摄 · 文稿 · 设置</h3>
-          <p>整条底栏固定在最底部、左右铺满，不再缩成中间一个胶囊。「拍摄」在最左边：点它，上方出现工具栏（复位 · 录制 · 排版 · 更多）；点「文稿」「设置」各自出对应功能。</p>
+          <p>整条底栏固定在最底部、左右铺满，不再缩成中间一个胶囊。「拍摄」在最左边：点它，上方出现工具栏（复位 · 美颜 · 录制 · 排版 · 更多）；点「文稿」「设置」各自出对应功能。</p>
         </div>
         <div class="card">
           <span class="tag"><i style="background:var(--green)"></i>改名</span>
@@ -413,12 +413,12 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
         <div class="card">
           <span class="tag"><i style="background:var(--amber)"></i>工具栏</span>
           <h3>点「拍摄」，上方出来这一栏</h3>
-          <p>复位 · 录制 · 排版 · 更多；「排版」从「更多」提到第 3 键，「更多」横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</p>
+          <p>复位 · 美颜 · 录制 · 排版 · 更多——五键等距，录制正好居中；「更多」横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</p>
         </div>
         <div class="card">
           <span class="tag"><i style="background:var(--beauty)"></i>美颜</span>
-          <h3>方框下方左侧，悬浮「✦ 美颜」</h3>
-          <p>贴着方框下沿，拇指够得到、不挡字幕，录制中也能点开；不用再进「更多」里翻。</p>
+          <h3>复位右边的「✦ 美颜」键</h3>
+          <p>美颜进了工具栏，就在复位和录制之间；点它弹美颜面板（总开关 + 磨皮 / 美白 / 清晰）。</p>
         </div>
       </div>
     </section>
@@ -439,8 +439,8 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
             <tr><td>2a</td><td>点进稿件库编辑非常卡，点不动；点里面任何按钮都特别卡</td><td>体感是「点一下要等」</td><td>读完代码有 3 个高度怀疑的原因，见 06；V0.0.048 第一步真机复现、修复 <span class="chip amber">查因修复</span></td></tr>
             <tr><td>2b</td><td>进去以后直接跳到录制界面</td><td>点一行 = 直接开拍，编辑入口被抢走了</td><td>点整行 = 进编辑页；行尾单独放「▶ 提词」小按钮，点它才开拍 <span class="chip amber">改交互</span></td></tr>
             <tr><td>2c</td><td>想重新编辑只能在方框的「编辑」处改，很别扭</td><td>编辑和拍摄缠在一起了</td><td>文稿页成为主要编辑入口；方框左下角的铅笔保留为快捷方式，改成 40pt 绿色圆底 <span class="chip amber">改交互</span></td></tr>
-            <tr><td>更</td><td>（纠正）底栏固定铺满、不缩在中间；最左边加「拍摄」；点「拍摄」上方出这一栏，点其他出对应功能</td><td>底栏是常驻导航栏；工具栏跟着「拍摄」出现</td><td>底栏 = 拍摄 · 文稿 · 设置，整条贴底固定；拍摄页上方出现 复位 · 录制 · 排版 · 更多（见 03 / 04 样机） <span class="chip green">已改样机</span></td></tr>
-            <tr><td>美</td><td>美颜要放在相对显眼的位置</td><td>不能藏在「更多」里点好几下才看到</td><td>方框下方左侧悬浮「✦ 美颜」胶囊，点开就是美颜面板，见 07 <span class="chip pink">新入口</span></td></tr>
+            <tr><td>更</td><td>（纠正）底栏固定铺满、不缩在中间；最左边加「拍摄」；点「拍摄」上方出这一栏，点其他出对应功能</td><td>底栏是常驻导航栏；工具栏跟着「拍摄」出现</td><td>底栏 = 拍摄 · 文稿 · 设置，整条贴底固定；拍摄页上方出现工具栏 = 复位 · 美颜 · 录制 · 排版 · 更多（见 03 / 04 样机） <span class="chip green">已定</span></td></tr>
+            <tr><td>美</td><td>美颜要放在相对显眼的位置</td><td>不能藏在「更多」里点好几下才看到</td><td>美颜做成工具栏第 2 键（复位右边）= <b>复位 · 美颜 · 录制 · 排版 · 更多</b>，录制键正好居中；点开就是美颜面板 → 07 <span class="chip pink">已定</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -451,7 +451,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <section id="prompter" class="sec">
       <div class="kicker"><span class="dot"></span>03 · 拍摄页样机</div>
       <h2>拍摄页：底栏固定，「拍摄」在最左</h2>
-      <p class="sub">下面这台手机以 V0.0.047 真机截图为底，叠加了改版后的样子：底栏固定铺满，「拍摄」在最左边；停在「拍摄」时，工具栏出现在底栏上方。点上面的状态按钮，或者直接点手机里的「排版」「更多」「✦ 美颜」「收起」。</p>
+      <p class="sub">下面这台手机以 V0.0.047 真机截图为底，叠加了改版后的样子：底栏固定铺满，「拍摄」在最左边；停在「拍摄」时，工具栏出现在底栏上方（复位 · 美颜 · 录制 · 排版 · 更多）。点上面的状态按钮，或者直接点手机里的「美颜」「排版」「更多」「收起」。</p>
       <div class="statebar" role="group" aria-label="切换拍摄页状态">
         <button type="button" data-pstate="main" aria-pressed="true">常态</button>
         <button type="button" data-pstate="layout" aria-pressed="false">点「排版」</button>
@@ -482,10 +482,9 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
                 <div class="m-row"><span>清晰</span><div class="m-slide"><div class="m-track"><i style="width:20%"></i><u style="left:20%"></u></div><b>20</b></div></div>
               </div>
 
-              <button class="m-beauty" id="beautyPill" type="button" data-pgo="beauty" aria-label="美颜：点开美颜面板"><svg class="ic fill"><use href="#i-spark"/></svg>美颜</button>
-
               <div class="m-dock main-dock" aria-hidden="true">
                 <span class="m-key"><svg class="ic"><use href="#i-reset"/></svg><span>复位</span></span>
+                <button class="m-key" type="button" data-pgo="beauty" aria-label="打开美颜面板"><svg class="ic fill m-ic-pink"><use href="#i-spark"/></svg><span>美颜</span></button>
                 <span class="m-key m-rec"><span class="m-rec-ring"><span class="m-rec-core"></span></span><span>录制</span></span>
                 <button class="m-key" type="button" data-pgo="layout" aria-label="打开排版面板"><svg class="ic"><use href="#i-align"/></svg><span>排版</span></button>
                 <button class="m-key" type="button" data-pgo="tools" aria-label="展开更多工具"><svg class="ic"><use href="#i-dots"/></svg><span>更多</span></button>
@@ -516,13 +515,13 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
         </div>
         <ol class="legend">
           <li><span class="num">1</span><div><strong>底部固定栏：拍摄 · 文稿 · 设置</strong>　整条固定在屏幕最底部、左右铺满，不再缩在中间成一个胶囊。<strong>「拍摄」在最左边</strong>（红色相机图标）；点「文稿」去文稿页，点「设置」去设置页。</div></li>
-          <li><span class="num">2</span><div><strong>工具栏：复位 · 录制 · 排版 · 更多</strong>　停在「拍摄」时，这一栏出现在底栏上方；切到别的页就收起。点「更多」变成横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起；点「排版」直接弹排版面板。</div></li>
+          <li><span class="num">2</span><div><strong>工具栏：复位 · 美颜 · 录制 · 排版 · 更多</strong>　停在「拍摄」时出现在底栏上方，五键等距、<strong>录制正好居中</strong>；切到别的页就收起。点「更多」变成横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起；点「排版」「美颜」直接弹对应面板。</div></li>
           <li><span class="num">3</span><div><strong>写文稿（绿色 40pt）</strong>　方框内左下角，和右下角红色跟读同尺寸；点它直接打开这篇的编辑页。</div></li>
           <li><span class="num">4</span><div><strong>智能跟读（红色 40pt）</strong>　方框内右下角，保持 40pt，一左一右两个小轮子。</div></li>
-          <li><span class="num">5</span><div><strong>✦ 美颜</strong>　方框下方左侧悬浮胶囊。点开就是美颜面板（总开关 + 磨皮 / 美白 / 清晰），录制中也在。</div></li>
+          <li><span class="num">5</span><div><strong>✦ 美颜</strong>　就在复位右边、录制左边；点开是美颜面板（总开关 + 磨皮 30 / 美白 15 / 清晰 20），录制中也能调。</div></li>
         </ol>
       </div>
-      <p class="specrow"><span><b>尺寸（样机）</b>：底栏高 84（含底部指示条）· 工具栏高 66、左右各留 10 · 四键 / 六格等距铺开 · 两角按钮 40pt</span><span><b>颜色</b>：红 #FF5A4A = 录制 / 跟读 / 拍摄图标 · 绿 #2FA36B = 写文稿 · 暖粉 #F58BB0 = 美颜</span></p>
+      <p class="specrow"><span><b>尺寸（样机）</b>：底栏高 84（含底部指示条）· 工具栏高 66、左右各留 10 · 五键 / 六格等距铺开 · 两角按钮 40pt</span><span><b>颜色</b>：红 #FF5A4A = 录制 / 跟读 / 拍摄图标 · 绿 #2FA36B = 写文稿 · 暖粉 #F58BB0 = 美颜</span></p>
     </section>
 
     <!-- 04 文稿页样机 -->
@@ -610,15 +609,16 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <section id="naming" class="sec">
       <div class="kicker"><span class="dot"></span>05 · 命名对照</div>
       <h2>名字换位，一张表对清</h2>
-      <p class="sub">所有按钮名继续守「两个字」：复位 · 录制 · 排版 · 更多 · 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。下面这张表是改前改后的逐项对照，开发照着改、测试照着验。</p>
+      <p class="sub">所有按钮名继续守「两个字」：拍摄 · 文稿 · 设置 · 复位 · 美颜 · 录制 · 排版 · 更多 · 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。下面这张表是改前改后的逐项对照，开发照着改、测试照着验。</p>
       <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr><th>位置</th><th>现在（V0.0.047）</th><th>改成</th><th>说明</th></tr></thead>
           <tbody>
             <tr><td>底部固定栏（整条贴底铺满）</td><td><del>居中浮动胶囊标签栏：稿件库 · ● 提词 · 设置</del></td><td><ins>拍摄 · 文稿 · 设置</ins></td><td>左右铺满、贴底固定；「拍摄」在最左（红色相机图标）；不再用居中浮动胶囊</td></tr>
             <tr><td>底栏第 2 格 · 页面大标题</td><td><del>稿件库</del></td><td><ins>文稿</ins></td><td>页面标题、标签、搜索占位、提示文案一起改</td></tr>
-            <tr><td>拍摄页工具栏（底栏上方）</td><td><del>居中悬浮托盘（四键）</del></td><td><ins>贴底栏上方的横向工具栏</ins></td><td>出现在固定底栏正上方，四键 / 六格等距铺开；离开「拍摄」即收起</td></tr>
-            <tr><td>工具栏第 3 键</td><td><del>文稿</del></td><td><ins>排版</ins></td><td>从「更多」横排里提上来，一步直达，点开即排版面板</td></tr>
+            <tr><td>拍摄页工具栏（底栏上方）</td><td><del>居中悬浮托盘（四键）</del></td><td><ins>贴底栏上方的横向工具栏（五键）</ins></td><td>出现在固定底栏正上方：复位 · 美颜 · 录制 · 排版 · 更多（五键等距、录制居中）；更多横排仍是六格；离开「拍摄」即收起</td></tr>
+            <tr><td>工具栏第 2 键（新增）</td><td><del>（无）</del></td><td><ins>美颜</ins></td><td>在复位右边；点开美颜面板（总开关 + 磨皮 / 美白 / 清晰）；滤镜在 V0.0.049 生效</td></tr>
+            <tr><td>工具栏第 4 键</td><td><del>文稿</del></td><td><ins>排版</ins></td><td>从「更多」横排里提上来，一步直达，点开即排版面板</td></tr>
             <tr><td>「更多」横排第 1 格</td><td><del>排版</del></td><td><ins>全屏</ins></td><td>同一个功能：隐藏提词方框、全屏看画面；只改名 + 挪位置</td></tr>
             <tr><td>「更多」横排其余 5 格</td><td>速度 · 外观 · 匀速 · 结尾 · 收起</td><td>不变</td><td>横排仍是 6 格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起</td></tr>
             <tr><td>设置页提示文案</td><td class="mono">「⋯ → 排版」</td><td>不变</td><td>排版还在，只是更快到了，文案仍然成立</td></tr>
@@ -626,7 +626,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           </tbody>
         </table>
       </div>
-      <div class="note green" style="margin-top:14px"><div><b>一句话记：</b>底部第 3 键 = 排版；想全屏去「更多」第一格；文稿列表页就叫「文稿」；原「文稿」那个键现在叫「全屏」。</div></div>
+      <div class="note green" style="margin-top:14px"><div><b>一句话记：</b>底栏 = 拍摄 · 文稿 · 设置；工具栏 = 复位 · 美颜 · 录制 · 排版 · 更多（录制居中）；想全屏去「更多」第一格；原「文稿」键现在叫「全屏」。</div></div>
     </section>
 
     <!-- 06 卡顿诊断 -->
@@ -679,8 +679,8 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <!-- 07 美颜入口 -->
     <section id="beauty" class="sec">
       <div class="kicker"><span class="dot"></span>07 · 美颜入口</div>
-      <h2>美颜：显眼，但不抢录制的戏</h2>
-      <p class="sub">你只说了「要显眼」。我把它落成一个具体的位置：提词方框下沿的左侧，悬浮一枚 <span class="pill-demo"><svg class="ic fill"><use href="#i-spark"/></svg>美颜</span> 胶囊。和方框一起出现、一起收起，录制中也一直在。</p>
+      <h2>美颜：在复位右边，录制居中</h2>
+      <p class="sub">你把位置定了下来：美颜做成工具栏第 2 键，就在复位右边。这样五键 <strong>复位 · 美颜 · 录制 · 排版 · 更多</strong> 正好让录制键居中；美颜一目了然、拇指够得到，也不挡方框里的字。</p>
       <div class="spotgrid">
         <div class="spot">
           <span class="verdict">✗ 不选</span>
@@ -693,19 +693,19 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           <p>会盖住字幕。提词器最怕挡字，再显眼也不能占文字的位置。</p>
         </div>
         <div class="spot pick">
-          <span class="verdict">✓ 选定</span>
-          <h4>方框正下方左侧，悬浮胶囊</h4>
-          <p>拇指的自然落点，不挡字幕，和两角按钮站在同一条视觉带；录制中也能点开。</p>
+          <span class="verdict">✓ 选定（你定的）</span>
+          <h4>工具栏第 2 键：复位右边</h4>
+          <p>五键等距：复位 · 美颜 · 录制 · 排版 · 更多——录制正好居中；不挡字幕，录制中也能调。</p>
         </div>
       </div>
       <div class="twocol">
         <div class="panelbox">
-          <h4><svg class="ic fill"><use href="#i-spark"/></svg>V1 面板长这样（点开 03 的「点美颜」看样机）</h4>
+          <h4><svg class="ic fill"><use href="#i-spark"/></svg>V1 面板长这样（点 03 样机里的「美颜」或「点美颜」）</h4>
           <ul>
             <li><b>总开关「美颜」</b>：默认开；关掉 = 画面完全不处理（相当于抖音里的「无」）。</li>
             <li><b>磨皮 30 · 美白 15 · 清晰 20</b>：三个滑杆，0–100，起点是「轻美颜」，面板里随时可调。</li>
             <li><b>预览和录制同一条滤镜链</b>（Core Image / Metal）：屏幕上看到的就是录进视频里的，所见即所得。</li>
-            <li><b>面板从托盘上方弹出</b>：点「收起」或再点一次胶囊关闭；不挡方框里的字。</li>
+            <li><b>面板从工具栏上方弹出</b>：再点一次「美颜」或点其他键收起；不挡方框里的字。</li>
           </ul>
         </div>
         <div class="panelbox muted">
@@ -722,16 +722,15 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     <!-- 08 待确认与排期 -->
     <section id="plan" class="sec">
       <div class="kicker"><span class="dot"></span>08 · 待确认与排期</div>
-      <h2>已经定下的和还要确认的，以及接下来的顺序</h2>
-      <p class="sub">底栏固定栏、拍摄入口、美颜胶囊已经按你的话定下；剩下 5 件小事确认完，就从 V0.0.048 开工。</p>
+      <h2>都定下来了，以及接下来的顺序</h2>
+      <p class="sub">底栏、工具栏、美颜位置、改名挪位、文稿页、编辑键、比例、跟读关闭色——你一句「可以开干了」都定了，直接按下面的顺序开工。</p>
       <ul class="qlist">
-        <li><span class="q">已定</span><div><strong>底部固定栏：拍摄 · 文稿 · 设置（「拍摄」在最左，贴底铺满）；拍摄页底栏上方出现工具栏（复位 · 录制 · 排版 · 更多）</strong><span>按你这一轮的纠正定的，03 / 04 样机已经是这个样子。</span></div></li>
-        <li><span class="q">已定</span><div><strong>美颜入口 = 方框下方左侧悬浮「✦ 美颜」胶囊；绿色 40pt 编辑键、改名挪位等按上一轮建议</strong><span>你说「没有问题、挺 OK 的」，按这个来。</span></div></li>
-        <li><span class="q">Q2</span><div><strong>界面比例「再缩小一点点」怎么落？</strong><span><b>建议</b>：提词方框默认高度从「大」降到「中」，四边留白多一点；字号默认不变（33）。</span></div></li>
-        <li><span class="q">Q3</span><div><strong>绿色编辑键：40pt 圆底 + 白色铅笔，绿色 #2FA36B，和红色跟读同尺寸。</strong><span>位置不动，只在方框内左下角；从 34pt 白色小圆改成 40pt 绿色圆。可以吗？</span></div></li>
-        <li><span class="q">Q4</span><div><strong>跟读关闭后的颜色？</strong><span><b>建议</b>：改成灰白，表示「没开」；不再是暗下去的红。</span></div></li>
-        <li><span class="q">Q5</span><div><strong>美颜入口放在方框下方左侧的「✦ 美颜」悬浮胶囊。</strong><span>这个位置和样子 OK 吗？</span></div></li>
-        <li><span class="q">Q6</span><div><strong>美颜 V1 范围：总开关 + 磨皮 30 / 美白 15 / 清晰 20，默认开。</strong><span>范围 OK 吗？</span></div></li>
+        <li><span class="q">已定</span><div><strong>底部固定栏：拍摄 · 文稿 · 设置</strong><span>整条贴底铺满，「拍摄」在最左（红色相机图标）；点「拍摄」上方出现工具栏，点其他出对应功能。</span></div></li>
+        <li><span class="q">已定</span><div><strong>拍摄页工具栏：复位 · 美颜 · 录制 · 排版 · 更多</strong><span>五键等距、录制居中；点「更多」横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</span></div></li>
+        <li><span class="q">已定</span><div><strong>美颜入口 = 复位右边的「美颜」键</strong><span>面板：总开关 + 磨皮 30 / 美白 15 / 清晰 20（0–100，步进 5）；滤镜效果在 V0.0.049 接入相机。</span></div></li>
+        <li><span class="q">已定</span><div><strong>改名挪位 + 文稿页</strong><span>稿件库→文稿；原「文稿」→全屏并进「更多」第 1 格；排版提到工具栏第 4 键；文稿页点行=编辑、行尾「▶ 提词」、编辑页底部「▶ 开始提词」。</span></div></li>
+        <li><span class="q">已定</span><div><strong>视觉细节</strong><span>写文稿 40pt 绿色圆底（#2FA36B），与红色跟读同尺寸；跟读关闭态灰白；方框默认高度「大」→「中」；字号默认 33 不变。</span></div></li>
+        <li><span class="q">已定</span><div><strong>卡顿修复</strong><span>离开拍摄页停机（相机 / 麦克风 / 跟读 / 显示链接 / 倒计时）+ 开拍准备异步化 + 编辑不再压在相机上；真机量三段耗时至 300ms 内。</span></div></li>
       </ul>
 
       <h3 class="sub3">排期：先改界面和文稿页，再上美颜</h3>
@@ -740,14 +739,14 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
           <div class="ver">V0.0.048<small>建议先做</small></div>
           <div>
             <h4>界面改版 + 文稿页重做 + 卡顿修复</h4>
-            <p>固定底栏 = 拍摄 · 文稿 · 设置（贴底铺满、拍摄最左）；停在「拍摄」时底栏上方出现工具栏 = 复位 · 录制 · 排版 · 更多（更多横排 = 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起）；改名挪位；绿色 40pt 编辑键、跟读同尺寸；文稿页点行=编辑、行尾「▶ 提词」、编辑页「开始提词」；离开拍摄页停机 + 开拍异步准备；比例和默认档位微调；真机全链路验收。</p>
+            <p>固定底栏 = 拍摄 · 文稿 · 设置（贴底铺满、拍摄最左）；拍摄页底栏上方工具栏 = 复位 · 美颜 · 录制 · 排版 · 更多（更多横排 = 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起）；改名挪位；绿色 40pt 编辑键、跟读 40pt 同尺寸、跟读关闭灰白；文稿页点行=编辑、行尾「▶ 提词」、编辑页「开始提词」；离开拍摄页停机 + 开拍异步准备；比例默认改中；真机全链路验收。</p>
           </div>
         </div>
         <div class="step">
           <div class="ver">V0.0.049<small>紧接着</small></div>
           <div>
             <h4>美颜 V1</h4>
-            <p>总开关 + 磨皮 / 美白 / 清晰；「✦ 美颜」悬浮入口；预览与录制同一条滤镜链；真机开 / 关对比验收。</p>
+            <p>美颜面板真正生效：总开关 + 磨皮 / 美白 / 清晰；预览与录制同一条滤镜链（Core Image / Metal）；真机开 / 关对比验收。</p>
           </div>
         </div>
         <div class="step">
@@ -769,7 +768,7 @@ ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6p
     </section>
 
     <footer class="foot">
-      CueLine 第三轮界面改版 · 视觉版 v2 · 2026-12-26 · 拍摄页样机以 V0.0.047 真机截图为底、HTML 叠加绘制；文稿页为纯 HTML 示意 · 最终界面以真机实现为准。
+      CueLine 第三轮界面改版 · 视觉版 v3（定稿）· 2026-12-26 · 拍摄页样机以 V0.0.047 真机截图为底、HTML 叠加绘制；文稿页为纯 HTML 示意 · 最终界面以真机实现为准。
     </footer>
 
   </div>
