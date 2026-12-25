@@ -164,3 +164,11 @@
   - 音频回灌（devicectl launch -voiceTestAuto -voiceFeedFile，28s，无残留进程）：游标 0→93/109，offset 连续追 target 36→51→63→71→83→96→114→129→133（触底），lh=37 panelH=307 readLine=158，无错误行。
 - 07:10 升版 V0.2.0（project.yml 0.2.0/42 + CHANGELOG + UpdateLog + README），工作手册 v4.2（状态/架构/关键接线/问题清单/路线图 Phase 2✅ Phase 3✅/踩坑表 15-17），审计文档标 ✅ 已修。仅本地提交，未推送。
 - 待办（Phase 4 候选）：featherFraction 滑杆接线、死代码清理（SpeechAnalyzerBackend/VoiceModelPreheater/FollowEngine.consume 等）、AudioSession 泄漏、隐私文案、录制静音 RMS、预热迟滞等；Phase 5：UI 测试真断言 + 每帧耗时探针 + QCamReviewUITests 挪出正式 target。用户真机手感/朗读确认仍待做（真人朗读、速度 78pt/s 手感、提词台亮度恢复）。
+
+## 2026-12-26 07:20 Phase 4：设置接线 + 死代码清理 + 稳定性（双 agent 并行，进行中）
+
+- 模型：Claude Fable 5.2（Claude Code）。用户已说「开始」。
+- 派工（独立 worktree，基于 main f40abef）：
+  ① Vorenus → CueCore 死代码清理：删 FollowEngine.consume/consumeFull 整套 DP 路径 + ScrollController，整理测试，保留 App 在用 API 与测试，AppLayerContractTests 不改。
+  ② Pullo → CueLine App 层：设置接线（featherFraction→omega 2.6/feather、readLineFraction 滑杆+接线、mirrorH/V 与 followPreset onChange 即时）、AudioSessionCoordinator claim/release 配对、startVoice 权限期关闭竞态、SF 启动失败重试上限（4 次）、录制暂停计时、录制静音 RMS 日志、隐私文案对齐、删 SpeechAnalyzerBackend + VoiceModelPreheater + showDiagnostics/DiagnosticsPanel。
+- 约定同前：不碰 docs/、不跑真机、不 push；主控统一合并 + 真机验收 + 升版。
