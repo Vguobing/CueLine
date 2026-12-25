@@ -256,20 +256,10 @@ struct TeleprompterPanel: View {
                         .onChanged { value in vm.movePanel(by: value.translation) }
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
-            TeleprompterCanvas(vm: vm)
-                // 底部预留跟读开关空间，避免最后一行文字被按钮压住
+            // Phase 1 丝滑引擎：UIKit 画布（UIScrollView 原生跟手拖动/惯性/回弹 + CoreText 绘制 + 双向渐隐）
+            PrompterCanvasRepresentable(vm: vm)
                 .frame(height: vm.panelSize.height - 16 - 8)
-                .clipped() // 文字绝不溢出浮窗（上下左右一致裁剪，无断层）
-                // 手势挂在稳定视图上（已移除每帧重建的 TimelineView，滑动不再被打断）
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 8)
-                        .onChanged { value in
-                            vm.dragStartedIfNeeded()
-                            vm.dragChanged(value.translation)
-                        }
-                        .onEnded { _ in vm.dragFinishedIfNeeded() }
-                )
+                .clipped() // 文字绝不溢出浮窗
         }
         .frame(width: vm.panelSize.width, height: vm.panelSize.height)
         .background {

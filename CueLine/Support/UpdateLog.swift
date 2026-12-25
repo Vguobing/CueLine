@@ -11,6 +11,12 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.1.0", date: "2026-12-26", items: [
+            "★ 丝滑引擎（Phase 1）：提词画布重写为原生滚动——拖动跟手、松手有惯性、到边回弹",
+            "文字用 CoreText 直接绘制，60/120Hz 驱动；跟读目标从「一行一跳」改为行内连续推进 + 弹簧平滑跟随",
+            "朗读锚点按 QCam 实测调到框高 56%；框内顶部 + 底部双向渐隐",
+            "跟读中隐藏米金高亮条；手动拖动松手后，从当前看到的行重新接管光标继续跟读",
+        ]),
         UpdateEntry(version: "V0.0.039", date: "2026-12-26", items: [
             "项目交接收尾：main 分支合并至 V0.0.038，补齐交接文档（总体交接报告/工作手册/devlog/CHANGELOG）",
             "新增按钮效果自动化测试（回到开头/末尾/重置探针验证）",

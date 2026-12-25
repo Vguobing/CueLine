@@ -18,9 +18,9 @@
 		5A282EB381B9FCCA9D64EE68 /* CueCore in Frameworks */ = {isa = PBXBuildFile; productRef = 13D278028BEC5B1EE9313C6E /* CueCore */; };
 		5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */; };
 		5D29FEB5D311FE40E2DA1E64 /* PrompterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */; };
-		7C3A6156399F099FE4258756 /* TeleprompterCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592D27FA0B66986031CCC0D5 /* TeleprompterCanvas.swift */; };
 		813AFF856C942AD12A1FC768 /* ScriptEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */; };
 		861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */; };
+		AAD9B47E0F3DE7E69445CF84 /* PrompterCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134217E40D40A896F6392A54 /* PrompterCanvasView.swift */; };
 		ABB4FC955265488254D55686 /* SampleScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */; };
 		B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */; };
 		BB90D86C90C4043B8216B2FB /* VoiceTestHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */; };
@@ -45,9 +45,9 @@
 		0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterView.swift; sourceTree = "<group>"; };
 		0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
 		0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEditorView.swift; sourceTree = "<group>"; };
+		134217E40D40A896F6392A54 /* PrompterCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterCanvasView.swift; sourceTree = "<group>"; };
 		2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelPreheater.swift; sourceTree = "<group>"; };
 		557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterViewModel.swift; sourceTree = "<group>"; };
-		592D27FA0B66986031CCC0D5 /* TeleprompterCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleprompterCanvas.swift; sourceTree = "<group>"; };
 		5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBreaker.swift; sourceTree = "<group>"; };
 		5D0385EE214438D5FE51E09F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBackend.swift; sourceTree = "<group>"; };
@@ -86,10 +86,10 @@
 				6C96803237B112BF97E1A506 /* CameraManager.swift */,
 				0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */,
 				5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */,
+				134217E40D40A896F6392A54 /* PrompterCanvasView.swift */,
 				72E6562C446F5091A57C43D6 /* PrompterTabView.swift */,
 				0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */,
 				557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */,
-				592D27FA0B66986031CCC0D5 /* TeleprompterCanvas.swift */,
 			);
 			path = Prompter;
 			sourceTree = "<group>";
@@ -321,6 +321,7 @@
 				E7417E80CFE031D8B7E555C2 /* CueLineApp.swift in Sources */,
 				EB53DDDBB149DD08EB7A683E /* LibraryView.swift in Sources */,
 				5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */,
+				AAD9B47E0F3DE7E69445CF84 /* PrompterCanvasView.swift in Sources */,
 				DC356C0D38B6CA76669BE1A1 /* PrompterTabView.swift in Sources */,
 				C125C05B27D814512F23E35C /* PrompterView.swift in Sources */,
 				5D29FEB5D311FE40E2DA1E64 /* PrompterViewModel.swift in Sources */,
@@ -329,7 +330,6 @@
 				4C835EC8676EB02E226C4077 /* ScriptItem.swift in Sources */,
 				1912AFFA48FD17AC242428AB /* SettingsView.swift in Sources */,
 				E219BF4B8E5D381C431B182F /* SpeechBackend.swift in Sources */,
-				7C3A6156399F099FE4258756 /* TeleprompterCanvas.swift in Sources */,
 				04C0E0AC3583594E2B340E1D /* UpdateLog.swift in Sources */,
 				861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */,
 				BB90D86C90C4043B8216B2FB /* VoiceTestHarness.swift in Sources */,
@@ -353,7 +353,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -369,7 +369,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.039;
+				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
@@ -458,7 +458,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，并支持录制人像视频与拍照。画面仅保存在你的手机相册，不会上传。";
@@ -474,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.0.039;
+				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cueline.p7baf5rl593;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;

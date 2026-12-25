@@ -47,15 +47,17 @@ final class AppLayerContractTests: XCTestCase {
 
     // MARK: - P0 手动调行 / 工具按钮
 
-    /// TDD-A4：文字区必须挂 DragGesture 并接到 vm 的 drag 方法（用户实测：不能手动上下调）
+    /// TDD-A4：文字区必须是原生 UIScrollView 画布并接到 vm（Phase 1 丝滑引擎：原生跟手/惯性 + 滚动结束回调）
     func testA4_TextAreaHasDragGestureWiredToViewModel() {
         let view = appSource("CueLine/Prompter/PrompterView.swift")
         let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
-        XCTAssertTrue(view.contains("dragStartedIfNeeded") || view.contains("dragChanged"),
-                      "PrompterView 文字区必须调用 vm.dragStartedIfNeeded / dragChanged / dragFinishedIfNeeded")
-        XCTAssertTrue(view.contains("DragGesture"), "文字区必须存在 DragGesture")
-        XCTAssertFalse(vm.contains("/// DragGesture.onChanged 首次触发时记录基准") &&
-                       !view.contains("dragChanged"), "drag 方法不得成为死代码")
+        let canvas = appSource("CueLine/Prompter/PrompterCanvasView.swift")
+        XCTAssertTrue(canvas.contains("UIScrollView"), "文字区必须是原生 UIScrollView 画布（丝滑引擎）")
+        XCTAssertTrue(view.contains("PrompterCanvasRepresentable"), "PrompterView 必须挂 UIKit 画布")
+        XCTAssertTrue(vm.contains("attachCanvas") && vm.contains("userScrollSettled"),
+                      "画布回调必须接到 VM（滚动停稳 → 游标接管 + 平滑吸附）")
+        XCTAssertTrue(canvas.contains("scrollViewDidEndDecelerating"), "惯性滑行结束必须有回调")
+        XCTAssertTrue(view.contains("DragGesture"), "浮窗把手的拖动仍用 DragGesture")
     }
 
     /// TDD-A5：工具胶囊每个按钮必须真正触发引擎动作（用户实测：只有字号加减有用）
