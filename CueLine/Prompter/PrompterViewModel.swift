@@ -29,6 +29,8 @@ final class PrompterViewModel {
     private var tickTimer: Timer?
     /// 稿子拼音键数组（FollowMatcher 对齐用，init/reload 时算一次）
     private var scriptKeys: [String] = []
+    /// 手动跳转后的保持期：期间跟读不推进（防止「回到开头」被声源立即拉回）
+    private var holdUntil: Date?
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -185,8 +187,12 @@ final class PrompterViewModel {
     /// TimelineView 每 16ms 重建 content 会打断拖动手势（滑动失灵的根因）。
     func startTicking() {
         guard tickTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick(now: Date()) }
+        // 30fps 足够平滑；Timer 在 RunLoop.main，闭包即主线程，直接同步 tick，
+        // 不再每帧创建 Task（Task 累积会拖垮主线程导致卡死）
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.tick(now: Date())
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         tickTimer = timer
@@ -436,6 +442,10 @@ final class PrompterViewModel {
     /// 识别累积串 → 引擎窄窗口增量对齐（禁止全文搜索）
     private func handleCumulative(_ text: String) {
         lastCumulative = text
+        // 手动跳转保持期内：跟读不推进，等用户读到跳转位置附近
+        if let hold = holdUntil, Date() < hold {
+            return
+        }
         // 极简 FollowMatcher 对齐（替换复杂 FollowEngine.consume）：行为简单可预测，
         // 插话「原地等待」是隐式的（对不上就不推进）
         let heard = FollowMatcher.keys(text)
@@ -538,19 +548,20 @@ final class PrompterViewModel {
         engine.takeover(cursor: 0, currentCumulative: lastCumulative)
         scroller.seek(to: 0, maxOffset: maxOffset())
         syncScrollOffset()
+        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
         lastTickDate = nil
         showToast("已回到开头")
     }
 
     /// 一键到尾：游标与滚动置到末尾，保持跟读常驻
     func jumpToEnd() {
-        print("[CueLine] jumpToEnd 触发, breakResult=\(breakResult != nil ? "\(breakResult!.lines.count) 行" : "nil")")
         guard let br = breakResult, !br.lines.isEmpty else { return }
         let lastToken = max(0, scriptIndex.tokens.count - 1)
         // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
         engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
         scroller.seek(to: maxOffset(), maxOffset: maxOffset())
         syncScrollOffset()
+        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
         lastTickDate = nil
         showToast("已跳到末尾（共 \(br.lines.count) 行）")
     }

@@ -30,7 +30,7 @@ struct TeleprompterCanvas: View {
             // 窗口化渲染：只绘制可视区 ±10 行，长稿不卡顿（P0-2）
             VStack(alignment: .leading, spacing: 0) {
                 if let br, !br.lines.isEmpty {
-                    let visibleHeight = vm.panelSize.height - 29 - 64 // 与实际画布高度一致（预留跟读开关）
+                    let visibleHeight = vm.panelSize.height - 16 - 8 // 与实际画布高度一致（底部留薄边距）
                     let last = min(br.lines.count - 1,
                                    Int((vm.scrollOffset + visibleHeight) / lh) + 10)
                     ForEach(first...last, id: \.self) { lineIndex in

@@ -137,10 +137,9 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // 提词浮窗：顶部对齐 + 顶部偏移（panelTopPadding 现在是「距顶部」而非「距中央」，能真正拖到顶部）
+                // 提词浮窗：顶部对齐 + offset 平移（offset 不触发父布局重排，拖动无残影/抖动）
                 TeleprompterPanel(vm: vm, onEdit: { editingItem = item })
-                    .padding(.top, vm.panelTopPadding)
-                    .padding(.leading, vm.panelLeadingPadding)
+                    .offset(x: vm.panelLeadingPadding, y: vm.panelTopPadding)
 
                 // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
                 if vm.showDiagnostics {
@@ -245,11 +244,11 @@ struct TeleprompterPanel: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            // ⑤ 拖动把手：整个顶部条都是拖拽热区
+            // ⑤ 拖动把手：薄把手，整个顶部条都是拖拽热区
             Capsule()
                 .fill(Color.white.opacity(0.4))
-                .frame(width: 40, height: 5)
-                .padding(.vertical, 12)
+                .frame(width: 40, height: 4)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
@@ -259,7 +258,7 @@ struct TeleprompterPanel: View {
                 )
             TeleprompterCanvas(vm: vm)
                 // 底部预留跟读开关空间，避免最后一行文字被按钮压住
-                .frame(height: vm.panelSize.height - 29 - 64)
+                .frame(height: vm.panelSize.height - 16 - 8)
                 .clipped() // 文字绝不溢出浮窗（上下左右一致裁剪，无断层）
                 // 手势挂在稳定视图上（已移除每帧重建的 TimelineView，滑动不再被打断）
                 .contentShape(Rectangle())
@@ -283,34 +282,6 @@ struct TeleprompterPanel: View {
                 .strokeBorder(Color.white.opacity(0.35), lineWidth: 1.5) // 可见描边：框的边界一眼可辨
         )
         .clipped() // 整个面板整体裁剪（双保险）
-        // 跟读开关：半嵌面板右缘中下部（对标 QCam），放在 clipped 之外避免右半被裁
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                if vm.isRunning || vm.isVoicePreparing {
-                    vm.stopVoice()
-                    vm.showToast("语音跟踪已关闭")
-                } else {
-                    vm.startVoice()
-                    vm.showToast("正在启动语音跟读…")
-                }
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(vm.isRunning
-                              ? Color(red: 0.92, green: 0.36, blue: 0.32)
-                              : Color.white.opacity(0.85))
-                    Image(systemName: "waveform")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
-                        .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
-                }
-                .frame(width: 42, height: 42)
-                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-            }
-            .accessibilityIdentifier("voiceToggle")
-            .offset(x: 21) // 半嵌右缘：右移按钮宽一半
-            .padding(.bottom, vm.panelSize.height * 0.22) // 中下部
-        }
     }
 
     // MARK: 工具胶囊（改-2：移除播放/暂停键，跟读开关唯一化）
@@ -323,6 +294,24 @@ struct TeleprompterPanel: View {
             panelButton("textformat.size.smaller", "fontMinus") { vm.setFontSize(vm.fontSize - 2) }
             panelButton("textformat.size.larger", "fontPlus") { vm.setFontSize(vm.fontSize + 2) }
             panelButton("square.and.pencil", "editButton") { onEdit() }
+            // 跟读开关：红色波形（开=红/关=灰），放在编辑键旁
+            Button {
+                if vm.isRunning || vm.isVoicePreparing {
+                    vm.stopVoice()
+                    vm.showToast("语音跟踪已关闭")
+                } else {
+                    vm.startVoice()
+                    vm.showToast("正在启动语音跟读…")
+                }
+            } label: {
+                Image(systemName: "waveform")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(vm.isRunning ? Color.red : Color.black.opacity(0.75))
+                    .frame(width: 40, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("voiceToggle")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
