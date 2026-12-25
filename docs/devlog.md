@@ -124,3 +124,10 @@
   - 真实识别回灌（devicectl launch -voiceTestAuto -voiceFeedFile，27 秒采集后结束进程，无残留）：SFSpeechRecognizer 兜底引擎就绪，游标 0→92/109；1Hz [CueLine-VERIFY] 显示 offset 连续追 target：0→11→24→42→55→71→87→111→127→146→164→180→192→196（触底 maxOff=196），readLine=154（=0.56×300 附近），无错误行。
 - 04:52 Phase 1 完成并升版 V0.1.0：project.yml（0.1.0 / build 40）+ CHANGELOG.md + UpdateLog.swift + 工作手册 v4.1 + README 同步；并入 main 并打 tag v0.1.0（仅本地，未推送）。
 - 待办：用户在真机肉眼确认手感（录屏慢放）；每帧耗时/掉帧探针留 Phase 5；下一步 Phase 2 QCam 对齐界面（等用户指令）。
+
+## 2026-12-26 05:00 V0.1.1：修复提词画布文字上下颠倒（用户真机发现）
+
+- 模型：Claude Fable 5.2（Claude Code）。用户反馈「方框里面的字倒着的」——CoreText 在 UIKit draw 里 y 轴相反，V0.1.0 没截图肉眼看画面（只看了探针数字），违反手册铁律「验证必须到画面层」。
+- 修复：PrompterCanvasView.swift draw(_:) 文字绘制段先 saveGState → textMatrix=.identity → translateBy(0, bounds.height) → scaleBy(1,-1)，基线改用 bounds.height - baselineTopDown；锚点条仍在 UIKit 坐标系画。
+- 验证：build-for-testing 成功 → 真机 DeviceReviewUITests/testJ3_PrompterControls 通过（25.8s）→ 导出 7 张截图（/tmp/phase1-textfix.xcresult）肉眼确认：文字方向正确，米金高亮条、底部渐隐正常。
+- 升版 V0.1.1（project.yml 0.1.1 / build 41 + CHANGELOG + UpdateLog），工作手册踩坑表加第 14 条。仅本地提交，未推送。

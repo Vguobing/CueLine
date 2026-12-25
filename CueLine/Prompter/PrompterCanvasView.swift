@@ -222,6 +222,14 @@ private final class CanvasContentView: UIView {
         let leftPad: CGFloat = 12
         let available = max(1, bounds.width - leftPad * 2)
 
+        // UIKit 画布 y 轴朝下，CoreText 按 y 轴朝上画字——不翻转换坐标系字会上下颠倒。
+        // 把当前 CTM 翻成 CoreText 原生坐标系（y 朝上）：
+        // UIKit 顶向下坐标 (x, y) ↔ 翻转后坐标 (x, bounds.height - y)
+        ctx.saveGState()
+        ctx.textMatrix = .identity
+        ctx.translateBy(x: 0, y: bounds.height)
+        ctx.scaleBy(x: 1, y: -1)
+
         for i in first...last {
             let variant: Int
             if state.showBar && i == state.cursorLine {
@@ -232,10 +240,10 @@ private final class CanvasContentView: UIView {
                 variant = 0
             }
             guard let line = line(at: i, variant: variant) else { continue }
-            let baseline = CGFloat(i) * lh + (lh - (ascent + descent)) / 2 + ascent
+            let baselineTopDown = CGFloat(i) * lh + (lh - (ascent + descent)) / 2 + ascent
+            let baseline = bounds.height - baselineTopDown
             let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
 
-            ctx.textMatrix = .identity
             if lineWidth > available {
                 // 超宽行轻微缩字兜底（对齐旧 SwiftUI minimumScaleFactor 0.85）
                 let scale = max(0.85, available / lineWidth)
@@ -250,6 +258,7 @@ private final class CanvasContentView: UIView {
                 CTLineDraw(line, ctx)
             }
         }
+        ctx.restoreGState()
     }
 }
 

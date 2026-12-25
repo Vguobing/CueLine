@@ -11,6 +11,9 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.1.1", date: "2026-12-26", items: [
+            "修复提词器方框里的文字上下颠倒（CoreText 坐标系翻转）",
+        ]),
         UpdateEntry(version: "V0.1.0", date: "2026-12-26", items: [
             "★ 丝滑引擎（Phase 1）：提词画布重写为原生滚动——拖动跟手、松手有惯性、到边回弹",
             "文字用 CoreText 直接绘制，60/120Hz 驱动；跟读目标从「一行一跳」改为行内连续推进 + 弹簧平滑跟随",
