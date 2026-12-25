@@ -2,6 +2,21 @@ import SwiftUI
 import UIKit
 import CoreText
 
+/// 文字对齐方式（显示设置面板「左 / 中 / 右」）
+enum TextAlign: String, CaseIterable, Identifiable {
+    case left = "left"
+    case center = "center"
+    case right = "right"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .left: return "左"
+        case .center: return "中"
+        case .right: return "右"
+        }
+    }
+}
+
 /// 提词画布（Phase 1 丝滑引擎）：
 /// - `UIScrollView` 原生跟手拖动 + 惯性 + 回弹（替代 SwiftUI DragGesture，无 8pt 死区、松手不瞬移）
 /// - CoreText 直接绘制可见行（替代 SwiftUI Text 每帧重建）
@@ -19,6 +34,10 @@ final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
         var showBar: Bool
         /// 行号 < readBoundary 视为已读（灰色）
         var readBoundary: Int
+        /// 文字左右内边距（pt）——显示设置面板「边距」
+        var textInsetX: CGFloat = 12
+        /// 文字对齐——显示设置面板「左/中/右」
+        var textAlign: TextAlign = .left
     }
 
     // 回调给 ViewModel
@@ -195,17 +214,35 @@ private final class CanvasContentView: UIView {
         return line
     }
 
+    /// 某行的排版宽度（pt）
+    private func typographicWidth(at index: Int, variant: Int) -> CGFloat {
+        guard let line = line(at: index, variant: variant) else { return 0 }
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
     override func draw(_ rect: CGRect) {
         guard let state, let ctx = UIGraphicsGetCurrentContext(),
               !state.lineTexts.isEmpty, state.lineHeight > 0 else { return }
         let lh = state.lineHeight
+        // 边距：显示设置面板「边距」→ 左右内边距（pt）
+        let inset = max(2, state.textInsetX)
+        let available = max(1, bounds.width - inset * 2)
 
-        // ① 米金锚点条（等待/未跟读时压在当前行）
+        // ① 米金锚点条（等待/未跟读时压在当前行；宽度贴合该行文字，随对齐方式移动）
         if state.showBar, state.cursorLine >= 0, state.cursorLine < state.lineTexts.count {
+            let textWidth = min(available, typographicWidth(at: state.cursorLine, variant: 2))
+            let barWidth = min(bounds.width - 4, max(24, textWidth + 16))
+            let rawBarX: CGFloat
+            switch state.textAlign {
+            case .left: rawBarX = inset - 8
+            case .center: rawBarX = (bounds.width - barWidth) / 2
+            case .right: rawBarX = bounds.width - inset + 8 - barWidth
+            }
+            let barX = max(2, min(bounds.width - 2 - barWidth, rawBarX))
             let barRect = CGRect(
-                x: 4,
+                x: barX,
                 y: CGFloat(state.cursorLine) * lh + lh * 0.14,
-                width: max(1, bounds.width - 8),
+                width: barWidth,
                 height: lh * 0.72
             )
             Self.anchorColor.setFill()
@@ -219,8 +256,6 @@ private final class CanvasContentView: UIView {
 
         let ascent = state.font.ascender
         let descent = -state.font.descender
-        let leftPad: CGFloat = 12
-        let available = max(1, bounds.width - leftPad * 2)
 
         // UIKit 画布 y 轴朝下，CoreText 按 y 轴朝上画字——不翻转换坐标系字会上下颠倒。
         // 把当前 CTM 翻成 CoreText 原生坐标系（y 朝上）：
@@ -244,19 +279,22 @@ private final class CanvasContentView: UIView {
             let baseline = bounds.height - baselineTopDown
             let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
 
-            if lineWidth > available {
-                // 超宽行轻微缩字兜底（对齐旧 SwiftUI minimumScaleFactor 0.85）
-                let scale = max(0.85, available / lineWidth)
-                ctx.saveGState()
-                ctx.translateBy(x: leftPad, y: baseline)
-                ctx.scaleBy(x: scale, y: scale)
-                ctx.textPosition = .zero
-                CTLineDraw(line, ctx)
-                ctx.restoreGState()
-            } else {
-                ctx.textPosition = CGPoint(x: leftPad, y: baseline)
-                CTLineDraw(line, ctx)
+            // 超宽行轻微缩字兜底（对齐旧 SwiftUI minimumScaleFactor 0.85）
+            let scale: CGFloat = lineWidth > available ? max(0.85, available / lineWidth) : 1
+            let drawWidth = lineWidth * scale
+            // 对齐：左 / 中 / 右（都限制在 inset...bounds.width - inset 的文本区内）
+            let x: CGFloat
+            switch state.textAlign {
+            case .left: x = inset
+            case .center: x = inset + (available - drawWidth) / 2
+            case .right: x = inset + available - drawWidth
             }
+            ctx.saveGState()
+            ctx.translateBy(x: x, y: baseline)
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.textPosition = .zero
+            CTLineDraw(line, ctx)
+            ctx.restoreGState()
         }
         ctx.restoreGState()
     }
@@ -274,5 +312,8 @@ struct PrompterCanvasRepresentable: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: PrompterCanvasView, context: Context) {}
+    func updateUIView(_ uiView: PrompterCanvasView, context: Context) {
+        // 普通界面 ↔ 提词台模式切换后 UIKit 视图会重建：确保 VM 的逐帧推进仍接到当前画布
+        vm.ensureCanvasAttached(uiView)
+    }
 }
