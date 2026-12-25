@@ -11,6 +11,11 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.026", date: "2026-12-25", items: [
+            "修复文字「开头看不到 / 内容跑偏」：窗口化渲染补上绝对行位置锚定（模拟器截图验证内容与游标一致）",
+            "修复回到开头后游标乱跳：跳转保留当前语音上下文",
+            "跟读常驻：进入提词页自动开启；真实麦克风无声根因（.measurement 模式）已移除",
+        ]),
         UpdateEntry(version: "V0.0.025", date: "2026-12-25", items: [
             "★ 真机根因修复：音频会话从 .measurement 改为 .videoRecording（保留 iOS 语音增强/AGC，解决「识别引擎没有收到声音」）",
             "★ 智能跟读固定常驻：进入提词页自动开启，出错/结束自动重连，不自动取消",

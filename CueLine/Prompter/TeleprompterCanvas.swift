@@ -15,6 +15,8 @@ struct TeleprompterCanvas: View {
         let lh = vm.lineHeight
         let cursorLine = vm.lineOfCursor
         let showAnchor = !vm.isRunning
+        // 窗口起点：滚动偏移对应的行号往前放宽 10 行
+        let first = max(0, Int(vm.scroller.offset / lh) - 10)
 
         ZStack(alignment: .topLeading) {
             // 锚点条（未跟读时米金色）/ 跟读中淡白微亮条——两种状态都有可见的运动锚
@@ -28,8 +30,7 @@ struct TeleprompterCanvas: View {
             // 窗口化渲染：只绘制可视区 ±10 行，长稿不卡顿（P0-2）
             VStack(alignment: .leading, spacing: 0) {
                 if let br, !br.lines.isEmpty {
-                    let visibleHeight = vm.panelSize.height - 29
-                    let first = max(0, Int(vm.scroller.offset / lh) - 10)
+                    let visibleHeight = vm.panelSize.height - 29 - 52 // 与实际画布高度一致（预留跟读开关）
                     let last = min(br.lines.count - 1,
                                    Int((vm.scroller.offset + visibleHeight) / lh) + 10)
                     ForEach(first...last, id: \.self) { lineIndex in
@@ -44,7 +45,9 @@ struct TeleprompterCanvas: View {
                     }
                 }
             }
-            .offset(y: -vm.scroller.offset)
+            // 关键修复：窗口切片必须锚定到它的绝对行位置（first × 行高），
+            // 否则切片永远从画布顶部画起，滚动偏移被重复计算，内容显示位置=实际的两倍远
+            .offset(y: CGFloat(first) * lh - vm.scroller.offset)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }

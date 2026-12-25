@@ -468,9 +468,9 @@ final class PrompterViewModel {
 
     /// 一键置顶：游标与滚动归零，保持跟读常驻
     func jumpToTop() {
-        engine.takeover(cursor: 0, currentCumulative: "")
+        // 传当前累积转写（而非空串）：否则下一句语音会把全部历史内容重灌成新增量，游标乱跳
+        engine.takeover(cursor: 0, currentCumulative: lastCumulative)
         scroller.seek(to: 0, maxOffset: maxOffset())
-        lastCumulative = ""
         lastTickDate = nil
         showToast("已回到开头")
     }
