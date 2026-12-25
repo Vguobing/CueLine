@@ -36,7 +36,10 @@ struct PrompterView: View {
         }
         // 稿件被编辑保存后自动刷新内容
         .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
-        .onDisappear { vm?.stopVoice() }
+        .onDisappear {
+            vm?.stopTicking()
+            vm?.stopVoice()
+        }
     }
 
     private func prompter(_ vm: PrompterViewModel) -> some View {
@@ -146,6 +149,7 @@ struct PrompterView: View {
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
+                vm.startTicking() // 启动滚动驱动定时器（替代 TimelineView，避免打断手势）
                 // 跟读固定常驻：进入提词页即自动开启，无需手动点
                 vm.startVoice()
                 VoiceModelPreheater.shared.preheatIfNeeded()
@@ -249,34 +253,27 @@ struct TeleprompterPanel: View {
                         .onChanged { value in vm.movePanel(by: value.translation) }
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
-            // 固定周期时间线：确定性每 16ms 走一帧驱动滚动引擎
-            // （.animation 调度在画面静止时会暂停，导致滚动引擎停转——「文字从不动」的元凶之一）
-            TimelineView(.periodic(from: .now, by: 0.016)) { context in
-                // 关键接线：每帧驱动滚动控制器
-                let _ = vm.tick(now: context.date)
-                TeleprompterCanvas(vm: vm)
-                    // 底部预留跟读开关空间（42+10），避免最后一行文字被按钮压住
-                    .frame(height: vm.panelSize.height - 29 - 52)
-                    .clipped() // 改-5：文字绝不溢出浮窗
-                    .mask(
-                        LinearGradient(stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.94),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    )
-            }
-            // 手势挂在稳定的 TimelineView 节点上：
-            // TimelineView 每帧重建内容，挂在内容里的拖动手势跟踪到一半就被销毁（滑动失灵真凶）
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        vm.dragStartedIfNeeded()
-                        vm.dragChanged(value.translation)
-                    }
-                    .onEnded { _ in vm.dragFinishedIfNeeded() }
-            )
+            TeleprompterCanvas(vm: vm)
+                // 底部预留跟读开关空间（42+10），避免最后一行文字被按钮压住
+                .frame(height: vm.panelSize.height - 29 - 64)
+                .clipped() // 改-5：文字绝不溢出浮窗
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.94),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                )
+                // 手势挂在稳定视图上（已移除每帧重建的 TimelineView，滑动不再被打断）
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { value in
+                            vm.dragStartedIfNeeded()
+                            vm.dragChanged(value.translation)
+                        }
+                        .onEnded { _ in vm.dragFinishedIfNeeded() }
+                )
             .overlay(alignment: .bottomTrailing) {
                 // ⑧ 跟读开关：框内右下角原生行布局（无障碍框=视觉框，XCUITest 可靠点按）
                 Button {

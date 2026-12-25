@@ -11,6 +11,11 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.030", date: "2026-12-26", items: [
+            "★ 手动滑动真正生效：移除每 16ms 重建的 TimelineView（会打断手势），改用定时器 + 响应式滚动偏移，文字终于能上下滑（截屏验证滚动到位）",
+            "★ 保留手打换行：LineBreaker 遇到原文换行符强制换行，不再挤成一坨",
+            "跟读开关不再压住最后一行文字",
+        ]),
         UpdateEntry(version: "V0.0.029", date: "2026-12-25", items: [
             "浮窗可见性：面板加实底背景与描边，相机不可用时框依然清晰可见（治「文字溢出」观感的根）",
             "录制与跟读共存：真机自动录制+音频喂入组合验证，共存断言日志上线",

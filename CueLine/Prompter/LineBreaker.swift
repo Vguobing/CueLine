@@ -24,14 +24,16 @@ struct LineBreaker {
         for t in script.tokens {
             tokenWidths.append(max((t.raw as NSString).size(withAttributes: attrs).width, 1))
         }
-        // token i 与前一个 token 之间的原文间隙（通常是标点）宽度
+        // token i 与前一个 token 之间的原文间隙（通常是标点）宽度 + 是否含换行符
         var gapWidths: [CGFloat] = Array(repeating: 0, count: script.tokens.count)
+        var gapHasNewline: [Bool] = Array(repeating: false, count: script.tokens.count)
         for (i, t) in script.tokens.enumerated() {
             let gapStart = i == 0 ? 0 : script.tokens[i - 1].utf16Range.upperBound
             let gapEnd = t.utf16Range.lowerBound
             if gapEnd > gapStart {
                 let gap = raw.substring(with: NSRange(gapStart..<gapEnd))
                 gapWidths[i] = (gap as NSString).size(withAttributes: attrs).width
+                gapHasNewline[i] = gap.contains("\n") || gap.contains("\r")
             }
         }
 
@@ -47,6 +49,10 @@ struct LineBreaker {
         }
 
         for (i, _) in script.tokens.enumerated() {
+            // 用户手打的换行符：强制换行，保留原始排版（否则挤成一坨）
+            if gapHasNewline[i], !current.isEmpty {
+                flush()
+            }
             let add = gapWidths[i] + tokenWidths[i]
             if currentWidth + add > usable, !current.isEmpty {
                 flush()

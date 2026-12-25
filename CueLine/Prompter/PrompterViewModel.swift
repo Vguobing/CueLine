@@ -22,6 +22,11 @@ final class PrompterViewModel {
     private(set) var scroller = ScrollController()
     private var backend: SpeechBackend?
     private var lastCumulative = ""
+    /// 响应式滚动偏移：ScrollController 非 @Observable，其 offset 变化不触发重绘，
+    /// 这里桥接一份可观察的镜像，视图绑定它（替代 TimelineView 每帧轮询重建）。
+    var scrollOffset: CGFloat = 0
+    /// 滚动驱动定时器：替代 TimelineView(.periodic)（其每 16ms 重建 content 会打断拖动手势）
+    private var tickTimer: Timer?
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -108,6 +113,7 @@ final class PrompterViewModel {
         }
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -116,6 +122,7 @@ final class PrompterViewModel {
         fontSize = max(18, min(44, size))
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -135,6 +142,7 @@ final class PrompterViewModel {
         guard viewportSize != .zero else { return }
         rebuildBreakResult()
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -167,7 +175,30 @@ final class PrompterViewModel {
         return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readLineOffset())
     }
 
-    // MARK: - 每帧驱动（TimelineView 调用）
+    // MARK: - 每帧驱动（Timer 调用，替代 TimelineView）
+
+    /// 启动滚动驱动定时器（60fps）。替代 TimelineView(.periodic)：
+    /// TimelineView 每 16ms 重建 content 会打断拖动手势（滑动失灵的根因）。
+    func startTicking() {
+        guard tickTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick(now: Date()) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        tickTimer = timer
+    }
+
+    func stopTicking() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+    }
+
+    /// 把 ScrollController 的 offset 桥接为可观察的 scrollOffset（驱动视图重绘）
+    private func syncScrollOffset() {
+        if scrollOffset != scroller.offset {
+            scrollOffset = scroller.offset
+        }
+    }
 
     func tick(now: Date) {
         guard breakResult != nil, viewportSize != .zero else { return }
@@ -191,6 +222,7 @@ final class PrompterViewModel {
             break
         }
         syncStateForUI()
+        syncScrollOffset()
 
         // 端到端验证日志：每秒一帧「游标 + 滚动偏移」，断言两者都在推进
         if now.timeIntervalSince(lastVerifyLog) >= 1 {
@@ -450,6 +482,7 @@ final class PrompterViewModel {
         dragMagnitude = max(dragMagnitude, abs(translation.height))
         scroller.beginUserHold()
         scroller.seek(to: dragBaseOffset - translation.height, maxOffset: maxOffset())
+        syncScrollOffset()
     }
 
     func dragEnded() {
@@ -471,6 +504,7 @@ final class PrompterViewModel {
         let startToken = paragraphs[index].lowerBound
         engine.takeover(cursor: startToken, currentCumulative: lastCumulative)
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -483,6 +517,7 @@ final class PrompterViewModel {
         let token = br.lines[newLine].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
     }
 
@@ -491,6 +526,7 @@ final class PrompterViewModel {
         // 传当前累积转写（而非空串）：否则下一句语音会把全部历史内容重灌成新增量，游标乱跳
         engine.takeover(cursor: 0, currentCumulative: lastCumulative)
         scroller.seek(to: 0, maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
         showToast("已回到开头")
     }
@@ -503,6 +539,7 @@ final class PrompterViewModel {
         // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
         engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
         scroller.seek(to: maxOffset(), maxOffset: maxOffset())
+        syncScrollOffset()
         lastTickDate = nil
         showToast("已跳到末尾（共 \(br.lines.count) 行）")
     }
