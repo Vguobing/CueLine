@@ -2,24 +2,42 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// 语音识别后端抽象：产出「累积转写文本」流。
+/// 语音识别后端抽象：产出「累积转写文本」流 + 麦克风音量。
 /// 移植改编自 lelanddutcher/open-prompter（MIT License）的 SpeechBackend/
 /// SpeechAnalyzerBackend，按 CueLine 引擎需要（累积串而非词列表）裁剪。
 @MainActor
 protocol SpeechBackend: AnyObject {
     /// 启动识别。返回 false 表示此路不通（调用方换下一个后端）。
-    /// iOS 26 后端的可用性探测是异步的：启动后发现不可用会回调 onUnavailable。
+    /// - onModelNeeded / onModelProgress：iOS 26+ 端侧模型未安装时触发下载流程
     @discardableResult
     func start(
         locale: Locale,
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onModelNeeded: @escaping @MainActor () -> Void,
+        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
         onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) -> Bool
 
     func stop()
+}
+
+// MARK: - 麦克风音量工具
+
+enum MicLevel {
+    /// 计算单 buffer 峰值（0~1）
+    static func peak(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let ch = buffer.floatChannelData?[0] else { return 0 }
+        var peak: Float = 0
+        for i in 0..<Int(buffer.frameLength) {
+            let v = abs(ch[i])
+            if v > peak { peak = v }
+        }
+        return min(1, peak)
+    }
 }
 
 // MARK: - SFSpeechRecognizer 路径（iOS 17~25 全量可用，iOS 26 兜底）
@@ -31,6 +49,7 @@ final class SFSpeechBackend: SpeechBackend {
     private nonisolated(unsafe) var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var audioEngine: AVAudioEngine?
+    private nonisolated(unsafe) static var lastLevelSentAt: TimeInterval = 0
 
     init() {}
 
@@ -39,6 +58,9 @@ final class SFSpeechBackend: SpeechBackend {
         locale: Locale,
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onModelNeeded: @escaping @MainActor () -> Void,
+        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
         onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
@@ -57,7 +79,7 @@ final class SFSpeechBackend: SpeechBackend {
         }
         self.request = request
 
-        task = recognizer.recognitionTask(with: request) { result, error in
+        task = recognizer.recognitionTask(with: request) { @Sendable result, error in
             let snapshot: (text: String, isFinal: Bool)? = result.map {
                 ($0.bestTranscription.formattedString, $0.isFinal)
             }
@@ -72,18 +94,29 @@ final class SFSpeechBackend: SpeechBackend {
             }
         }
 
-        guard startAudioTap(request: request) else { stop(); return false }
+        guard startAudioTap(request: request, onLevel: onLevel) else { stop(); return false }
         return true
     }
 
-    private func startAudioTap(request: SFSpeechAudioBufferRecognitionRequest) -> Bool {
+    private func startAudioTap(request: SFSpeechAudioBufferRecognitionRequest,
+                               onLevel: @escaping @MainActor (Float) -> Void) -> Bool {
         AudioSessionCoordinator.shared.claimCapture()
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else { return false }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
-            request?.append(buffer)
+        // @Sendable + nonisolated(unsafe)：音频回调跑在渲染队列（Apple 文档保证 append 线程安全）
+        nonisolated(unsafe) let tapRequest = request
+        nonisolated(unsafe) let lastSent = Self.lastLevelSentAt
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable buffer, _ in
+            tapRequest.append(buffer)
+            // 音量条节流：最多每 0.12s 上报一次
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastSent > 0.12 {
+                Self.lastLevelSentAt = now
+                let peak = MicLevel.peak(of: buffer)
+                Task { @MainActor in onLevel(peak) }
+            }
         }
         do { try engine.start() } catch {
             input.removeTap(onBus: 0)
@@ -119,6 +152,8 @@ final class SpeechAnalyzerBackend: SpeechBackend {
     private var resultsTask: Task<Void, Never>?
     private var bringUpTask: Task<Void, Never>?
     private var stopped = false
+    private var analyzerEngine: AVAudioEngine?
+    private nonisolated(unsafe) static var lastLevelSentAt: TimeInterval = 0
 
     init() {}
 
@@ -127,6 +162,9 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         locale: Locale,
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onModelNeeded: @escaping @MainActor () -> Void,
+        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
         onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
@@ -134,8 +172,9 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         guard SpeechTranscriber.isAvailable else { return false }
         bringUpTask = Task { [weak self] in
             await self?.bringUp(locale: locale, contextualStrings: contextualStrings,
-                                onCumulative: onCumulative, onFinal: onFinal,
-                                onUnavailable: onUnavailable, onError: onError)
+                                onCumulative: onCumulative, onLevel: onLevel,
+                                onModelNeeded: onModelNeeded, onModelProgress: onModelProgress,
+                                onFinal: onFinal, onUnavailable: onUnavailable, onError: onError)
         }
         return true
     }
@@ -144,6 +183,9 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         locale: Locale,
         contextualStrings: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onModelNeeded: @escaping @MainActor () -> Void,
+        onModelProgress: @escaping @MainActor (Double) -> Void,
         onFinal: @escaping @MainActor () -> Void,
         onUnavailable: @escaping @MainActor () -> Void,
         onError: @escaping @MainActor (String) -> Void
@@ -161,13 +203,22 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             attributeOptions: [.audioTimeRange]
         )
 
-        // 端侧模型未安装：不阻塞启动（后台下载供下次使用），本次回退 SF
+        // 端侧模型未安装：这是 iOS 26+ 的常态（首次使用）。
+        // 现场下载（带进度回调），只有下载失败才回退 SF——SF 在新系统上是半废状态。
         let status = await AssetInventory.status(forModules: [transcriber])
         if stopped { return }
         if status != .installed {
-            Task { [weak self] in await self?.installInBackground(transcriber: transcriber) }
-            if !stopped { onUnavailable() }
-            return
+            if !stopped { onModelNeeded() }
+            let installed = await self.installModel(transcriber: transcriber, progress: onModelProgress)
+            guard installed, !stopped else {
+                if !stopped { onUnavailable() }
+                return
+            }
+            let recheck = await AssetInventory.status(forModules: [transcriber])
+            if recheck != .installed {
+                if !stopped { onUnavailable() }
+                return
+            }
         }
 
         // 稿件词表偏置（PRD 1.3：vocabulary 注入）
@@ -195,7 +246,7 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             return
         }
 
-        guard startAudioTap(analyzerFormat: analyzerFormat, into: continuation) else {
+        guard startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) else {
             continuation.finish()
             teardownPartial()
             if !stopped { onUnavailable() }
@@ -228,7 +279,8 @@ final class SpeechAnalyzerBackend: SpeechBackend {
 
     private func startAudioTap(
         analyzerFormat: AVAudioFormat,
-        into continuation: AsyncStream<AnalyzerInput>.Continuation
+        into continuation: AsyncStream<AnalyzerInput>.Continuation,
+        onLevel: @escaping @MainActor (Float) -> Void
     ) -> Bool {
         AudioSessionCoordinator.shared.claimCapture()
         let engine = AVAudioEngine()
@@ -245,23 +297,32 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             converter = built
         }
 
-        input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { buffer, _ in
-            guard let converter else {
-                continuation.yield(AnalyzerInput(buffer: buffer))
+        // @Sendable + nonisolated(unsafe)：音频回调跑在渲染队列
+        nonisolated(unsafe) let tapConverter = converter
+        nonisolated(unsafe) let tapFormat = analyzerFormat
+        nonisolated(unsafe) let tapContinuation = continuation
+        nonisolated(unsafe) let lastSent = Self.lastLevelSentAt
+        input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { @Sendable buffer, _ in
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastSent > 0.12 {
+                Self.lastLevelSentAt = now
+                let peak = MicLevel.peak(of: buffer)
+                Task { @MainActor in onLevel(peak) }
+            }
+            guard let tapConverter else {
+                tapContinuation.yield(AnalyzerInput(buffer: buffer))
                 return
             }
-            guard let converted = Self.convert(buffer, using: converter, to: analyzerFormat) else { return }
-            continuation.yield(AnalyzerInput(buffer: converted))
+            guard let converted = Self.convert(buffer, using: tapConverter, to: tapFormat) else { return }
+            tapContinuation.yield(AnalyzerInput(buffer: converted))
         }
         do { try engine.start() } catch {
             input.removeTap(onBus: 0)
             return false
         }
-        self.analyzerEngine = engine
+        analyzerEngine = engine
         return true
     }
-
-    private var analyzerEngine: AVAudioEngine?
 
     /// 单个 buffer 的格式转换（输出容量按采样率比例放大，避免截断）
     nonisolated static func convert(
@@ -288,6 +349,33 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         return output
     }
 
+    /// 下载端侧语音模型（阻塞直到完成；进度经 progress 回调上报）
+    private func installModel(
+        transcriber: SpeechTranscriber,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async -> Bool {
+        guard let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else {
+            return false
+        }
+        // 轮询下载进度（Progress KVO 在跨并发域时易踩坑，轮询简单可靠）
+        let monitor = Task { [weak self] in
+            while !Task.isCancelled {
+                await MainActor.run {
+                    let total = Double(max(request.progress.totalUnitCount, 1))
+                    progress(Double(request.progress.fractionCompleted) / total)
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        defer { monitor.cancel() }
+        do {
+            try await request.downloadAndInstall()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func stop() {
         guard !stopped else { return }
         stopped = true
@@ -312,12 +400,6 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         analyzer = nil
         transcriber = nil
         AudioSessionCoordinator.shared.releaseCapture()
-    }
-
-    /// 后台静默下载端侧模型（供下次启动使用；本次已回退 SF）
-    private func installInBackground(transcriber: SpeechTranscriber) async {
-        guard let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else { return }
-        try? await request.downloadAndInstall()
     }
 }
 

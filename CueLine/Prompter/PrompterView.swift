@@ -48,6 +48,20 @@ struct PrompterView: View {
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 12) {
             stateBadge(vm)
+            // 麦克风音量条（对标 QCam 顶栏：一眼看到声音有没有进来）
+            if vm.isEngineActive {
+                Image(systemName: "mic.fill")
+                    .font(.caption2)
+                    .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
+                Capsule()
+                    .fill(Color.secondary.opacity(0.3))
+                    .frame(width: 70, height: 4)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.green)
+                            .frame(width: max(2, 70 * CGFloat(vm.micLevel)), height: 4)
+                    }
+            }
             Spacer()
             if !vm.statusMessage.isEmpty {
                 Text(vm.statusMessage)
@@ -97,19 +111,13 @@ struct PrompterView: View {
                                 }
                                 .onEnded { _ in vm.dragFinishedIfNeeded() }
                         )
-                    // READ 线
+                    // READ 线（唯一视觉锚点；FEATHER 区只参与滚动手感，不画出来）
                     Rectangle()
                         .fill(Color.yellow.opacity(0.85))
                         .frame(height: 1.5)
                         .shadow(color: .yellow, radius: 2)
                         .padding(.horizontal, 12)
                         .position(y: geo.size.height * vm.readLineFraction)
-                    // FEATHER 区
-                    Rectangle()
-                        .fill(Color.yellow.opacity(0.06))
-                        .frame(height: geo.size.height * vm.featherFraction)
-                        .padding(.horizontal, 12)
-                        .position(y: geo.size.height * vm.readLineFraction + geo.size.height * vm.featherFraction / 2)
                 }
             }
             .onAppear { vm.updateLayout(size: geo.size) }

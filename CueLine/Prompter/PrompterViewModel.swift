@@ -31,6 +31,7 @@ final class PrompterViewModel {
     var statusMessage = ""
     var isEngineActive = false // 语音后端是否已启动
     var isDragging = false     // 手指是否正拖动稿件
+    var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
 
     /// 游标当前所在行（诊断面板用）
     var lineOfCursor: Int {
@@ -183,7 +184,8 @@ final class PrompterViewModel {
             guard mic else { return false }
         }
         let speech = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            SFSpeechRecognizer.requestAuthorization { status in
+            // @Sendable：系统回调跑在后台队列，不能被推断为主线程隔离（否则运行时崩溃）
+            SFSpeechRecognizer.requestAuthorization { @Sendable status in
                 c.resume(returning: status == .authorized)
             }
         }
@@ -195,21 +197,33 @@ final class PrompterViewModel {
         let onCumulative: @MainActor (String) -> Void = { [weak self] text in
             self?.handleCumulative(text)
         }
+        let onLevel: @MainActor (Float) -> Void = { [weak self] peak in
+            guard let self else { return }
+            // 平滑：快速上升、缓慢衰减，读起来像真实音量条
+            self.micLevel = max(peak, self.micLevel * 0.82)
+        }
         let onError: @MainActor (String) -> Void = { [weak self] msg in self?.handleError(msg) }
         let onUnavailable: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
-            // iOS 26 引擎不可用（模型未装等）→ 无缝回退 SF（PRD 1.1 约束）
+            // 新引擎彻底不可用（机型/地区不支持等）→ 回退 SF
             self.backend?.stop()
             self.backend = nil
-            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onError: onError)
+            self.statusMessage = "端侧新引擎不可用，已回退兼容引擎。"
+            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError)
         }
 
         if #available(iOS 26.0, *) {
             let analyzer = SpeechAnalyzerBackend()
             let started = analyzer.start(
                 locale: Locale(identifier: "zh-CN"), contextualStrings: vocab,
-                onCumulative: onCumulative, onFinal: {}, onUnavailable: onUnavailable,
-                onError: onError
+                onCumulative: onCumulative, onLevel: onLevel,
+                onModelNeeded: { [weak self] in
+                    self?.statusMessage = "正在下载端侧语音模型（首次约需几分钟，请保持 Wi-Fi）…"
+                },
+                onModelProgress: { [weak self] p in
+                    self?.statusMessage = String(format: "语音模型下载中 %.0f%%…", p * 100)
+                },
+                onFinal: {}, onUnavailable: onUnavailable, onError: onError
             )
             if started {
                 backend = analyzer
@@ -220,19 +234,21 @@ final class PrompterViewModel {
             }
         }
         // iOS < 26 或 Analyzer 拒绝：直接 SF
-        startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onError: onError)
+        startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError)
     }
 
     private func startSFFallback(
         vocabulary: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
         onError: @escaping @MainActor (String) -> Void
     ) {
         let sf = SFSpeechBackend()
         let started = sf.start(
             locale: Locale(identifier: "zh-CN"), contextualStrings: vocabulary,
-            onCumulative: onCumulative, onFinal: {}, onUnavailable: {},
-            onError: onError
+            onCumulative: onCumulative, onLevel: onLevel,
+            onModelNeeded: {}, onModelProgress: { _ in },
+            onFinal: {}, onUnavailable: {}, onError: onError
         )
         if started {
             backend = sf
@@ -240,7 +256,7 @@ final class PrompterViewModel {
             isRunning = true
             UIApplication.shared.isIdleTimerDisabled = true
         } else {
-            handleError("语音识别无法启动（请检查权限与系统语言支持）")
+            handleError("语音识别无法启动（请检查麦克风权限与系统语言支持）")
         }
     }
 
@@ -249,19 +265,25 @@ final class PrompterViewModel {
         backend = nil
         isEngineActive = false
         isRunning = false
+        state = .waiting
+        micLevel = 0
+        statusMessage = ""
         scroller.resetVoiceVelocity()
         UIApplication.shared.isIdleTimerDisabled = false
         lastTickDate = nil
     }
 
     private func handleError(_ msg: String) {
-        statusMessage = msg
         stopVoice()
+        statusMessage = msg.contains("1110")
+            ? "识别引擎没有收到声音(1110)：请检查麦克风权限，或稍等几分钟让端侧模型下载完成再试。"
+            : msg
     }
 
     /// 识别累积串 → 引擎
     private func handleCumulative(_ text: String) {
         lastCumulative = text
+        statusMessage = ""
         engine.consume(cumulative: text, at: Date())
     }
 
