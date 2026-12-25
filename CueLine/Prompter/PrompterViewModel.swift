@@ -41,7 +41,7 @@ final class PrompterViewModel {
     }
 
     // MARK: 布局参数（设置页可调）
-    var fontSize: CGFloat = 26
+    var fontSize: CGFloat = 30
     var readLineFraction: CGFloat = 0.40   // READ 线在视口的位置
     var featherFraction: CGFloat = 0.13    // FEATHER 区高度比例
     var autoSpeed: CGFloat = 60            // 固定速度模式 pt/s
@@ -51,10 +51,10 @@ final class PrompterViewModel {
     // MARK: 布局缓存
     private(set) var breakResult: LineBreaker.Result?
     private(set) var viewportSize: CGSize = .zero
-    var lineHeight: CGFloat { fontSize * 1.7 }
+    var lineHeight: CGFloat { fontSize * 1.5 }
 
     // MARK: 浮窗（QCam 式）
-    var panelSize: CGSize = CGSize(width: 320, height: 240)
+    var panelSize: CGSize = CGSize(width: 340, height: 280)
     var panelCenter: CGPoint = CGPoint(x: 200, y: 300)
     var panelDragBase: CGPoint?
     var panelPlaced = false
@@ -71,8 +71,8 @@ final class PrompterViewModel {
 
     func updateLayout(size: CGSize) {
         viewportSize = size
-        // 浮窗尺寸与默认位置（只在首次放置时设定，用户拖过后不再打扰）
-        panelSize = CGSize(width: min(size.width * 0.80, 440), height: min(size.height * 0.34, 320))
+        // QCam 规格：浮窗约占屏宽 86%、屏高 42%
+        panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
         if !panelPlaced {
             panelCenter = CGPoint(x: size.width / 2, y: size.height * 0.30)
             panelPlaced = true
@@ -82,12 +82,21 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 拖把手移动浮窗
+    /// 字号即时调整（工具胶囊 +/- 按钮）
+    func setFontSize(_ size: CGFloat) {
+        fontSize = max(18, min(44, size))
+        rebuildBreakResult()
+        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
+        lastTickDate = nil
+    }
+
+    /// 拖把手移动浮窗（浮窗组 = 提词框 + 工具胶囊）
     func movePanel(by translation: CGSize) {
         if panelDragBase == nil { panelDragBase = panelCenter }
         guard let base = panelDragBase else { return }
+        let groupHalfHeight = panelSize.height / 2 + 46
         let x = max(panelSize.width / 2 + 8, min(viewportSize.width - panelSize.width / 2 - 8, base.x + translation.width))
-        let y = max(panelSize.height / 2 + 52, min(viewportSize.height - panelSize.height / 2 - 16, base.y + translation.height))
+        let y = max(groupHalfHeight + 52, min(viewportSize.height - groupHalfHeight - 8, base.y + translation.height))
         panelCenter = CGPoint(x: x, y: y)
     }
 

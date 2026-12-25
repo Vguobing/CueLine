@@ -1,34 +1,38 @@
 import SwiftUI
 import CueCore
 
-/// 提词浮窗内的文字画布：行渲染 + 当前行黄色高亮（QCam 同款视觉锚）。
-/// 整体 offset 平移（无 ScrollView，杜绝跳变）。
+/// 提词浮窗内的文字画布。
+/// 对标 QCam：未跟读时显示米金色锚点行高亮；跟读激活后隐藏高亮、纯滚动；
+/// 读过的行变灰，视觉重心始终在浮窗中部。
 struct TeleprompterCanvas: View {
     let vm: PrompterViewModel
+
+    // QCam 同款米金色锚点条
+    private static let anchorColor = Color(red: 0.85, green: 0.73, blue: 0.55)
 
     var body: some View {
         let br = vm.breakResult
         let lh = vm.lineHeight
         let cursorLine = vm.lineOfCursor
+        let showAnchor = !vm.isRunning
 
         ZStack(alignment: .topLeading) {
-            // 当前行高亮条（随内容一起滚动）
-            if br != nil {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.yellow.opacity(0.82))
-                    .frame(height: lh)
-                    .padding(.horizontal, 6)
-                    .offset(y: CGFloat(cursorLine) * lh - vm.scroller.offset)
+            if showAnchor, br != nil {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Self.anchorColor.opacity(0.85))
+                    .frame(height: lh * 0.72)
+                    .padding(.horizontal, 4)
+                    .offset(y: CGFloat(cursorLine) * lh + lh * 0.14 - vm.scroller.offset)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let br {
                     ForEach(Array(br.lines.enumerated()), id: \.offset) { lineIndex, tokens in
                         Text(styledLineText(br: br, lineIndex: lineIndex, tokens: tokens,
-                                            isCurrentLine: lineIndex == cursorLine))
+                                            lineIsAnchor: showAnchor && lineIndex == cursorLine))
                             .font(.system(size: vm.fontSize, weight: .semibold))
                             .lineSpacing(0)
                             .frame(height: lh, alignment: .leading)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 12)
                     }
                 }
             }
@@ -37,9 +41,9 @@ struct TeleprompterCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// 行文本着色：当前行深色字压黄底；已读行淡灰；未读行白
+    /// 行文本着色：锚点行深色字压米金底；跟读中全白；已读行灰
     private func styledLineText(br: LineBreaker.Result, lineIndex: Int, tokens: [Int],
-                                isCurrentLine: Bool) -> AttributedString {
+                                lineIsAnchor: Bool) -> AttributedString {
         let raw = vm.scriptIndex.rawText as NSString
         let cursor = vm.engine.cursor
         let firstToken = tokens.first ?? 0
@@ -48,13 +52,13 @@ struct TeleprompterCanvas: View {
         let end = vm.scriptIndex.tokens[lastToken].utf16Range.upperBound
         let text = raw.substring(with: NSRange(start..<end))
 
-        let isReadLine = cursor > lastToken + 1
+        let isReadLine = vm.isRunning && cursor > lastToken + 1
 
         var attr = AttributedString(text)
-        if isCurrentLine {
+        if lineIsAnchor {
             attr.foregroundColor = Color.black
         } else {
-            attr.foregroundColor = isReadLine ? Color(white: 0.62) : .white
+            attr.foregroundColor = isReadLine ? Color(white: 0.66) : .white
         }
         return attr
     }

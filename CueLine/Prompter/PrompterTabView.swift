@@ -10,7 +10,8 @@ struct PrompterTabView: View {
     var body: some View {
         if let item = scripts.first(where: { $0.id.uuidString == lastScriptID }) {
             PrompterView(item: item)
-                .id(item.id)
+                // id 含 updatedAt：稿件编辑保存后切到本页自动刷新内容
+                .id("\(item.id.uuidString)-\(item.updatedAt.timeIntervalSince1970)")
         } else {
             NavigationStack {
                 List {

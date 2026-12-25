@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// 提词播放页：相机预览 + QCam 式可拖动提词浮窗 + 语音跟读开关
+/// 提词播放页：相机预览 + QCam 式提词浮窗（对标分析见工作手册附录）
 struct PrompterView: View {
     let item: ScriptItem
     @AppStorage("followPreset") private var followPreset = "均衡"
-    @AppStorage("fontSize") private var storedFontSize = 26.0
-    @AppStorage("featherFraction") private var storedFeather = 0.13
+    @AppStorage("fontSize") private var storedFontSize = 30.0
     @AppStorage("mirrorH") private var mirrorH = false
     @AppStorage("mirrorV") private var mirrorV = false
 
@@ -19,13 +18,14 @@ struct PrompterView: View {
                 Color.black.onAppear {
                     let model = PrompterViewModel(script: item, preset: followPreset)
                     model.fontSize = CGFloat(storedFontSize)
-                    model.featherFraction = CGFloat(storedFeather)
                     model.mirrorH = mirrorH
                     model.mirrorV = mirrorV
                     vm = model
                 }
             }
         }
+        // 稿件被编辑保存后自动刷新内容（修复「保存没打通」）
+        .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
         .onDisappear { vm?.stopVoice() }
     }
 
@@ -42,19 +42,18 @@ struct PrompterView: View {
 
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 10) {
-            // 状态徽章只在跟读开启时出现；文案说人话
             if vm.isEngineActive {
                 stateBadge(vm)
                 Image(systemName: "mic.fill")
                     .font(.caption2)
                     .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
                 Capsule()
-                    .fill(Color.secondary.opacity(0.3))
-                    .frame(width: 70, height: 4)
+                    .fill(Color.white.opacity(0.25))
+                    .frame(width: 64, height: 4)
                     .overlay(alignment: .leading) {
                         Capsule()
                             .fill(Color.green)
-                            .frame(width: max(2, 70 * CGFloat(vm.micLevel)), height: 4)
+                            .frame(width: max(2, 64 * CGFloat(vm.micLevel)), height: 4)
                     }
             }
             Spacer()
@@ -103,20 +102,19 @@ struct PrompterView: View {
             .clipShape(Capsule())
     }
 
-    // MARK: 提词区：相机全屏 + 浮窗
+    // MARK: 提词区
 
     private func teleprompterArea(_ vm: PrompterViewModel) -> some View {
         GeometryReader { geo in
             ZStack {
-                // 前置摄像头预览垫底（只预览不录制；权限被拒时自动降级为黑底提示）
                 CameraPreviewView()
                     .ignoresSafeArea()
-                Color.black.opacity(0.25)
+                Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // QCam 式提词浮窗：可拖动到人眼舒适位置
+                // QCam 式浮窗组：提词框 + 下方工具胶囊
                 TeleprompterPanel(vm: vm)
-                    .frame(width: vm.panelSize.width, height: vm.panelSize.height)
+                    .frame(width: vm.panelSize.width)
                     .position(x: vm.panelCenter.x, y: vm.panelCenter.y)
             }
             .onAppear {
@@ -129,64 +127,97 @@ struct PrompterView: View {
     }
 }
 
-// MARK: - 提词浮窗（拖顶部把手移动位置；框内拖动=手动纠偏）
+// MARK: - 提词浮窗组（提词框 + 工具胶囊，QCam 同款布局）
 
 struct TeleprompterPanel: View {
     let vm: PrompterViewModel
 
     var body: some View {
+        VStack(spacing: 12) {
+            panel
+            controlPill
+        }
+    }
+
+    // MARK: 提词框
+
+    private var panel: some View {
         VStack(spacing: 0) {
-            // 把手：拖这里挪动整个框
+            // 把手：整个顶部条都是拖拽热区（拖这里挪动浮窗）
             Capsule()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 44, height: 5)
-                .padding(.vertical, 10)
+                .fill(Color.white.opacity(0.4))
+                .frame(width: 40, height: 5)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture()
-                        .onChanged { value in
-                            vm.movePanel(by: value.translation)
-                        }
+                        .onChanged { value in vm.movePanel(by: value.translation) }
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
-            // 文字区
             TimelineView(.animation) { _ in
                 TeleprompterCanvas(vm: vm)
+                    .mask(
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black, location: 0.10),
+                            .init(color: .black, location: 0.90),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    )
             }
-            .clipped()
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        vm.dragStartedIfNeeded()
-                        vm.dragChanged(value.translation)
-                    }
-                    .onEnded { _ in vm.dragFinishedIfNeeded() }
-            )
-
-            // 框内右下角：语音跟读开关（QCam 同款位置）
-            HStack {
-                Spacer()
-                Button {
-                    if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
-                } label: {
-                    Image(systemName: vm.isRunning ? "waveform" : "mic")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(vm.isRunning ? Color.red : Color.white.opacity(0.25)))
-                }
-                .padding(.trailing, 12)
-                .padding(.bottom, 10)
-            }
+            .frame(height: vm.panelSize.height - 29)
         }
+        .frame(height: vm.panelSize.height)
         .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.black.opacity(0.58))
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color.black.opacity(0.55))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .overlay(alignment: .trailing) {
+            // 红色麦克风开关：挂在框右缘（QCam 同款位置）
+            Button {
+                if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
+            } label: {
+                ZStack {
+                    Circle().fill(Color(red: 0.92, green: 0.36, blue: 0.32))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 46, height: 46)
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+            }
+            .offset(x: 6, y: vm.panelSize.height / 2 - 58)
+        }
+    }
+
+    // MARK: 工具胶囊（框下方）
+
+    private var controlPill: some View {
+        HStack(spacing: 6) {
+            panelButton("arrow.up.to.line") { vm.jumpLine(-1) }
+            panelButton("arrow.down.to.line") { vm.jumpLine(1) }
+            panelButton(vm.isRunning ? "pause.fill" : "play.fill",
+                        tint: Color(red: 0.92, green: 0.36, blue: 0.32),
+                        action: {
+                            if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
+                        })
+            panelButton("arrow.counterclockwise") { vm.reset() }
+            panelButton("textformat.size.smaller") { vm.setFontSize(vm.fontSize - 2) }
+            panelButton("textformat.size.larger") { vm.setFontSize(vm.fontSize + 2) }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(.white.opacity(0.92)))
+    }
+
+    private func panelButton(_ icon: String, tint: Color = .black.opacity(0.75),
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 40, height: 34)
+        }
     }
 }

@@ -31,16 +31,11 @@ struct SettingsView: View {
                         Text("\(Int(fontSize))").monospacedDigit().frame(width: 32)
                     }
                     HStack {
-                        Text("READ 线位置")
-                        Slider(value: $readLineFraction, in: 0.2...0.9)
-                        Text("\(Int(readLineFraction * 100))%").monospacedDigit().frame(width: 44)
-                    }
-                    HStack {
-                        Text("FEATHER 区大小")
+                        Text("滚动柔缓度")
                         Slider(value: $featherFraction, in: 0.06...0.5)
                         Text("\(Int(featherFraction * 100))%").monospacedDigit().frame(width: 44)
                     }
-                    Text("FEATHER 越大滚动越柔缓（跟得松），越小越紧贴。")
+                    Text("柔缓度越大滚动越顺滑（跟得松），越小越紧贴。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
