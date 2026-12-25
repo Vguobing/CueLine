@@ -122,15 +122,15 @@
   - DeviceReviewUITests/testJ6_ButtonEffects 通过：初始 offset-0 cursor-0 run-true mode-语音跟读 → 点末尾 offset-354 cursor-95 → 点开头 offset-0 cursor-0 → 点重置 offset-0 cursor-0。
   - CueLineUITests 4/4 通过：testFontButtonsChangeLayout；testJumpToEndButtonResponds（前 offset 0 cursor 0 → 第3次后 offset 196 cursor 108）；testManualSwipeScrollsText（swipe 前=0 上滑后=160，且下滑回落——旧「探针读旧值」软断言限制消失）；testVoiceToggleShowsToast（toast 出现=true）。
   - 真实识别回灌（devicectl launch -voiceTestAuto -voiceFeedFile，27 秒采集后结束进程，无残留）：SFSpeechRecognizer 兜底引擎就绪，游标 0→92/109；1Hz [CueLine-VERIFY] 显示 offset 连续追 target：0→11→24→42→55→71→87→111→127→146→164→180→192→196（触底 maxOff=196），readLine=154（=0.56×300 附近），无错误行。
-- 04:52 Phase 1 完成并升版 V0.1.0：project.yml（0.1.0 / build 40）+ CHANGELOG.md + UpdateLog.swift + 工作手册 v4.1 + README 同步；并入 main 并打 tag v0.1.0（仅本地，未推送）。
+- 04:52 Phase 1 完成并升版 V0.0.040：project.yml（0.0.040 / build 40）+ CHANGELOG.md + UpdateLog.swift + 工作手册 v4.1 + README 同步；并入 main 并打 tag v0.0.040（仅本地，未推送）。
 - 待办：用户在真机肉眼确认手感（录屏慢放）；每帧耗时/掉帧探针留 Phase 5；下一步 Phase 2 QCam 对齐界面（等用户指令）。
 
-## 2026-12-26 05:00 V0.1.1：修复提词画布文字上下颠倒（用户真机发现）
+## 2026-12-26 05:00 V0.0.041：修复提词画布文字上下颠倒（用户真机发现）
 
-- 模型：Claude Fable 5.2（Claude Code）。用户反馈「方框里面的字倒着的」——CoreText 在 UIKit draw 里 y 轴相反，V0.1.0 没截图肉眼看画面（只看了探针数字），违反手册铁律「验证必须到画面层」。
+- 模型：Claude Fable 5.2（Claude Code）。用户反馈「方框里面的字倒着的」——CoreText 在 UIKit draw 里 y 轴相反，V0.0.040 没截图肉眼看画面（只看了探针数字），违反手册铁律「验证必须到画面层」。
 - 修复：PrompterCanvasView.swift draw(_:) 文字绘制段先 saveGState → textMatrix=.identity → translateBy(0, bounds.height) → scaleBy(1,-1)，基线改用 bounds.height - baselineTopDown；锚点条仍在 UIKit 坐标系画。
 - 验证：build-for-testing 成功 → 真机 DeviceReviewUITests/testJ3_PrompterControls 通过（25.8s）→ 导出 7 张截图（/tmp/phase1-textfix.xcresult）肉眼确认：文字方向正确，米金高亮条、底部渐隐正常。
-- 升版 V0.1.1（project.yml 0.1.1 / build 41 + CHANGELOG + UpdateLog），工作手册踩坑表加第 14 条。仅本地提交，未推送。
+- 升版 V0.0.041（project.yml 0.0.041 / build 41 + CHANGELOG + UpdateLog），工作手册踩坑表加第 14 条。仅本地提交，未推送。
 - 05:10 用户指示「安排一下分发活给 agent 们去干」。已并行派出 3 个独立 worktree 任务（基于 main 62f5bc1）：
   ① Vorenus（Lead Engineer）→ Phase 3 跟读正确性：统一下标口径（英文/数字 token 对齐）、重连不归零、跳转保持期 8 秒（CueCore + 少量 VM）
   ② Pullo（Fast Executor）→ Phase 2 QCam 对齐界面：顶部状态行进状态栏行、浮窗毛玻璃/把手/位置记忆、红色圆形声波钮、8 键工具条、3 面板（显示设置/提词器面板/滚动速度）、提词台模式
@@ -156,13 +156,13 @@
   - 中-5/低-3/低-4：画布可用宽与 LineBreaker 同口径（−4pt 安全边距）；isUserInteracting 读 isDragging||isDecelerating||isTracking；frameDelta 上限 0.1s。
   - UI 测试同步：CueLineUITests（voiceToggle 按元素坐标点、字号进显示设置面板并调回原值、jumpUp 代 reset）；DeviceReviewUITests J3（先开显示设置面板/J3_回到开头后）、J6（jumpUp 代 resetButton）。
   - 验证：CueCore 65 tests 0 failures；Debug + Release generic iOS BUILD SUCCEEDED。待真机验证。
-- 07:05 真机验收（V0.2.0 候选，iPhone 15 Pro Max）：
+- 07:05 真机验收（V0.0.042 候选，iPhone 15 Pro Max）：
   - CueLineUITests 4/4 通过：字号（显示设置面板 +3/−3 调回原值）、跳末尾（前 0/0 → 3 次后 offset 133 cursor 108）、手动滑动（0→106，下滑回落）、语音钮（frame 374,328.7 40×40，toast 出现=true）。
   - DeviceReviewUITests/testJ3 通过（27.2s，8 张截图确认新界面：顶部状态行在灵动岛同行、毛玻璃浮窗、米金高亮条、红色声波钮、8 键工具条、显示设置面板 33/1.15/10%/对齐）。
   - testJ6 通过：初始 offset-0 cursor-0 → 点末尾 133/108 → 点开头 0/0 → 再点开头(原重置) 0/0。
   - 新增 testJ7_Phase2PanelsAndStage 通过（34.7s）：播放 2s 后 offset 107（暂停后 1s 仍 106 不动）；滚动速度面板 13→14→13；提词器面板 80%/大；提词台模式进入截图（黑底大字/橙点/收起/亮度滑杆/小工具条/红声波钮）→ 收起回主界面。截图在 /tmp/p2-j3.xcresult、/tmp/p2-j7.xcresult。
   - 音频回灌（devicectl launch -voiceTestAuto -voiceFeedFile，28s，无残留进程）：游标 0→93/109，offset 连续追 target 36→51→63→71→83→96→114→129→133（触底），lh=37 panelH=307 readLine=158，无错误行。
-- 07:10 升版 V0.2.0（project.yml 0.2.0/42 + CHANGELOG + UpdateLog + README），工作手册 v4.2（状态/架构/关键接线/问题清单/路线图 Phase 2✅ Phase 3✅/踩坑表 15-17），审计文档标 ✅ 已修。仅本地提交，未推送。
+- 07:10 升版 V0.0.042（project.yml 0.0.042/42 + CHANGELOG + UpdateLog + README），工作手册 v4.2（状态/架构/关键接线/问题清单/路线图 Phase 2✅ Phase 3✅/踩坑表 15-17），审计文档标 ✅ 已修。仅本地提交，未推送。
 - 待办（Phase 4 候选）：featherFraction 滑杆接线、死代码清理（SpeechAnalyzerBackend/VoiceModelPreheater/FollowEngine.consume 等）、AudioSession 泄漏、隐私文案、录制静音 RMS、预热迟滞等；Phase 5：UI 测试真断言 + 每帧耗时探针 + QCamReviewUITests 挪出正式 target。用户真机手感/朗读确认仍待做（真人朗读、速度 78pt/s 手感、提词台亮度恢复）。
 
 ## 2026-12-26 07:20 Phase 4：设置接线 + 死代码清理 + 稳定性（双 agent 并行，进行中）
@@ -177,11 +177,13 @@
 - 08:05 用户真机体验反馈（Phase 4 收尾期间）：「现在非常舒服，真的是太像了」。新需求已整理落盘 docs/待办.md：①框内文字不要顶顶（开头也停在框中部、上留白）②智能自动断行（标点气口断句，7–11 字/行）③语音钮动态声波（随 micLevel 跳动）；另记录待讨论「工具条精简（乔布斯第一性原理）」与远期「AI 润色/违规词检测」。均为后期待办，不在本轮改。
 - 08:45 Pullo（Phase 4 App 层）交回 75c4e64（基于 051f2e7，领先其基线快进）：设置接线（feather→omega 2.6/feather、锚点滑杆+setReadLineFraction、镜像/预设 onChange 改 SettingsSnapshot 单 onChange 避 SwiftUI 类型检查超时）、AudioSession 配对、startVoice 代数+userWantsVoice 竞态、SF 失败上限 4 次、录制暂停 elapsed、RMS 日志（阈值 0.002）、删 SpeechAnalyzerBackend/VoiceModelPreheater/诊断面板、隐私文案。merge --no-ff 进 main 无冲突；CueCore 49 tests 0 failures；Debug+Release BUILD SUCCEEDED。
 - 08:50 主控补：设置页「参数预设」随旧引擎参数空转，已从 SettingsView 删除（含 followPreset @AppStorage/PrompterView snapshot/VM changePreset）。DeviceReviewUITests：J8 增加（设置页 4 滑杆、柔缓度/锚点拖动、水平镜像开关→提词页即时镜像、恢复默认）；临时 J9 探针查明 SwiftUI Toggle `tap()` 点行中不拨动 → 改 `coordinate(0.92, 0.5)`，J9 已删。
-- 09:00 真机验收（V0.3.0 候选）：CueLineUITests 4/4、J7 通过（播放 2s offset 106 暂停 1s 不变、速度面板、提词器面板、提词台进出）、J8 通过（48.2s，镜像截图确认为镜像画面）、自动录制（-voiceTestAuto -voiceFeedFile -voiceTestRecord，32s）：共存断言游标 8→53 OK、音轨 1/1 时长 12.0s、RMS=0.0010 疑似静音；拉回 tmp/CueLine_1798232836.mov 用 afconvert+Python 独立复核 rms=0.0010 peak=0.0043（12s 平稳）→ RMS 计算正确，房间安静无法判定静音与否，待真人说话正样本。
-- 09:05 升版 V0.3.0（project.yml 0.3.0/43 + CHANGELOG + UpdateLog + README + 工作手册 v4.3：状态/架构/接线/问题清单/路线图 Phase 4✅/落地记录/踩坑 18-19），docs/审计 低-1/低-2 标已处理。仅本地提交未推送。
+- 09:00 真机验收（V0.0.043 候选）：CueLineUITests 4/4、J7 通过（播放 2s offset 106 暂停 1s 不变、速度面板、提词器面板、提词台进出）、J8 通过（48.2s，镜像截图确认为镜像画面）、自动录制（-voiceTestAuto -voiceFeedFile -voiceTestRecord，32s）：共存断言游标 8→53 OK、音轨 1/1 时长 12.0s、RMS=0.0010 疑似静音；拉回 tmp/CueLine_1798232836.mov 用 afconvert+Python 独立复核 rms=0.0010 peak=0.0043（12s 平稳）→ RMS 计算正确，房间安静无法判定静音与否，待真人说话正样本。
+- 09:05 升版 V0.0.043（project.yml 0.0.043/43 + CHANGELOG + UpdateLog + README + 工作手册 v4.3：状态/架构/接线/问题清单/路线图 Phase 4✅/落地记录/踩坑 18-19），docs/审计 低-1/低-2 标已处理。仅本地提交未推送。
 - 09:20 用户新需求（图标上架 + 设置页清理隐私/致谢 + 死代码盘点 + AI/上架地基 + 底部工具条与录制键设计讨论）。主控接手：①把 智能提词器App图标.png(1536²) 做成 AppIcon 1024² 不透明全出血；②删 SettingsView「关于与隐私」；③写 docs 方案并回复。
-- 09:45 V0.3.1 图标：分析源图（1536²、白底外框 98px、深色圆角方块 1340²、外角圆半径≈283px≈21.1%）。Swift/CoreGraphics：四边泛洪白底 637,415 px + 淡边 1,061 px 填深藏青(23,26,39) → 裁 (98,98,1340²) → 高质量缩 1024 → PNG hasAlpha=no 1.0MB。建 CueLine/Resources/Assets.xcassets/AppIcon.appiconset（单 1024 universal）+ project.yml ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon。Debug 构建通过，产物含 AppIcon60x60@2x.png(120² no alpha)/Assets.car，CFBundleIconName=AppIcon。
+- 09:45 V0.0.044 图标：分析源图（1536²、白底外框 98px、深色圆角方块 1340²、外角圆半径≈283px≈21.1%）。Swift/CoreGraphics：四边泛洪白底 637,415 px + 淡边 1,061 px 填深藏青(23,26,39) → 裁 (98,98,1340²) → 高质量缩 1024 → PNG hasAlpha=no 1.0MB。建 CueLine/Resources/Assets.xcassets/AppIcon.appiconset（单 1024 universal）+ project.yml ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon。Debug 构建通过，产物含 AppIcon60x60@2x.png(120² no alpha)/Assets.car，CFBundleIconName=AppIcon。
 - 09:50 设置页：删「关于与隐私」Section（隐私说明+开源致谢），新增仓库 THIRD-PARTY-NOTICES.md 保留 MIT 归属（open-prompter ©2026 Leland Dutcher / promptpad ©2025 Yuk1No / Cue sashamitrovich）。xcodegen 重新生成。
 - 09:55 真机验证（临时探针 J10，验证后删）：设置页 关于与隐私?false 开源致谢?false；桌面第0页找到 CueLine 图标 → 截图确认新图标生效（深色圆角+白条+青绿高亮行）；J8 首次重跑报 Developer App Certificate not trusted（J10 结束时长按菜单遮挡），截屏确认桌面无弹窗后重试通过。发现 J8「恢复默认」滑杆拖回不准（拖 0.60→显示41%，0.16→27%）→ 之前真机设置一直被留在 41%/27%。加 DEBUG 启动参数 -resetSettings（CueLineApp.init 删 12 个设置键），J8 改为 terminate→带参 launch→断言界面出现 56%/13%：通过（锚点56%?true 柔缓13%?true）。
-- 10:05 升版 V0.3.1(44)：project.yml 0.3.1/44 + CHANGELOG + UpdateLog + README + 工作手册（状态/踩坑 20-21/§9 残余死代码盘点/落地记录/文档地图）。验证：CueCore 49 tests 0 failures；Debug(build-for-testing) + Release generic BUILD SUCCEEDED；真机 CueLineUITests 4/4（10.1s/8.8s/7.1s/…）、J8 通过；设备已装 0.3.1(44)。
+- 10:05 升版 V0.0.044(44)：project.yml 0.0.044/44 + CHANGELOG + UpdateLog + README + 工作手册（状态/踩坑 20-21/§9 残余死代码盘点/落地记录/文档地图）。验证：CueCore 49 tests 0 failures；Debug(build-for-testing) + Release generic BUILD SUCCEEDED；真机 CueLineUITests 4/4（10.1s/8.8s/7.1s/…）、J8 通过；设备已装 0.0.044(44)。
 - 10:10 文档：docs/地基-AI与上架.md（ScriptAssistant 协议/EntitlementProvider/SwiftData 字段/CloudKit 约束/云代理红线/国内合规/PrivacyInfo.xcprivacy/六个月时间线/现在做到点做不做清单）、docs/设计-底部工具条与录制键.md（一条深色玻璃主控胶囊：回到开头48/录制76/播放48/⋯更多44；录制态原位形变；⋯菜单6行；设计令牌；测试id影响；实施顺序）；docs/待办.md 4/5 条挂上文档链接。仅本地提交，未推送。
+- 10:20 用户新指令：①版本号改回 0.0.0xx 递增（V0.0.044 这类写法不对）；②美颜（对标抖音分段拍右侧美颜，自然）记入待办，后续再做；③死代码一一清理（授权「该清就直接清」）；④对设计提案反馈：播放按钮不知干嘛用（撤出主控条）、录制键要在底部（单手拇指可达）；⑤「按照你的建议来…干」= 批准底部主控胶囊改版 + 待办1(文字不顶顶) + 待办3(动态声波) + 地基第一批。主控开工。
+- 10:35 版本号纠正：全部 V0.1.0/V0.1.1/V0.2.0/V0.3.0/V0.3.1 → V0.0.040/041/042/043/044（0.0.0xx 递增，用户重申），tag 同步重命名（v0.0.040–v0.0.044）；手册规则第 8 条改「不许跳大版本」。

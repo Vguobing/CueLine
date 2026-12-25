@@ -32,7 +32,7 @@ public struct DiagnosticsSnapshot: Sendable {
 /// 自动跟读、手动拖动、匀速滚动共用同一个 `cursor`。
 ///
 /// Phase 4 清理：旧 DP 对齐入口 `consume(cumulative:at:)` / `consumeFull(cumulative:at:)` 已删除
-/// （V0.2.0 起「识别→光标」走 `FollowMatcher.follow` + `setCursor`）。
+/// （V0.0.042 起「识别→光标」走 `FollowMatcher.follow` + `setCursor`）。
 /// 现仅保留 App 仍在用的控制与诊断接口：init / params / cursor / state /
 /// setCursor / takeover / reset / diagnostics。
 public final class FollowEngine: @unchecked Sendable {
