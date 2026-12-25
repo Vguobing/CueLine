@@ -31,16 +31,22 @@ struct StageModeView: View {
                     .frame(width: 7, height: 7)
                     .position(x: geo.size.width / 2, y: safeTop + 8)
 
-                // 右上角：收起圆钮
+                // 右上角：收起圆钮（深色玻璃，与主界面同族）
                 Button(action: onExit) {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.black.opacity(0.82))
+                        .foregroundStyle(Color.white.opacity(0.95))
                         .frame(width: 42, height: 42)
-                        .background(Circle().fill(Color.white.opacity(0.92)))
+                        .background {
+                            ZStack {
+                                Circle().fill(.ultraThinMaterial)
+                                Circle().fill(Color.black.opacity(0.45))
+                            }
+                        }
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableControlStyle())
                 .accessibilityIdentifier("stageClose")
                 .accessibilityLabel("收起提词台")
                 .position(x: geo.size.width - 16 - 21, y: safeTop + 4 + 21)
@@ -50,18 +56,24 @@ struct StageModeView: View {
                     Spacer(minLength: 0)
                     brightnessBar
                     HStack(spacing: 12) {
-                        HStack(spacing: 4) {
-                            PrompterToolButton(icon: "arrow.up.to.line", id: "jumpUp", label: "跳到开头") {
+                        HStack(spacing: 2) {
+                            ControlKey(icon: "arrow.up.to.line", id: "jumpUp", label: "跳到开头") {
                                 vm.jumpToTop()
                             }
-                            PrompterToolButton(icon: "arrow.down.to.line", id: "jumpDown", label: "跳到结尾") {
+                            ControlKey(icon: "arrow.down.to.line", id: "jumpDown", label: "跳到结尾") {
                                 vm.jumpToEnd()
                             }
                             stagePlayButton
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.white.opacity(0.92)))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background {
+                            ZStack {
+                                Capsule().fill(.ultraThinMaterial)
+                                Capsule().fill(Color.black.opacity(0.55))
+                            }
+                        }
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                         Spacer(minLength: 0)
                         VoiceToggleButton(vm: vm)
                     }
@@ -97,13 +109,13 @@ struct StageModeView: View {
         }
     }
 
-    // MARK: 小工具条播放键（与主工具条同款逻辑）
+    // MARK: 小工具条播放键（匀速自动滚动；与主界面「⋯ 更多 → 自动滚动」同款逻辑）
 
     private var stagePlayButton: some View {
         let playing = vm.isAutoScrolling
         let dimmed = !playing && !vm.canScroll
-        return PrompterToolButton(icon: playing ? "pause.fill" : "play.fill", id: "playToggle",
-                                  label: playing ? "暂停" : "播放", isActive: playing, dimmed: dimmed) {
+        return ControlKey(icon: playing ? "pause.fill" : "play.fill", id: "playToggle",
+                          label: playing ? "暂停" : "播放", dimmed: dimmed, highlighted: playing) {
             vm.toggleAutoScroll()
         }
     }
@@ -114,20 +126,26 @@ struct StageModeView: View {
         HStack(spacing: 10) {
             Image(systemName: "sun.min")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.65))
+                .foregroundStyle(Color.white.opacity(0.8))
             Slider(value: Binding(get: { brightness }, set: { newValue in
                 brightness = newValue
                 StageScreen.screen?.brightness = CGFloat(newValue)
             }), in: 0.05...1.0)
-                .tint(PrompterPalette.accentRed)
+                .tint(Color.white.opacity(0.9))
                 .accessibilityIdentifier("brightnessSlider")
             Image(systemName: "sun.max")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.65))
+                .foregroundStyle(Color.white.opacity(0.8))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Capsule().fill(Color.white.opacity(0.9)))
+        .background {
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Color.black.opacity(0.55))
+            }
+        }
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         .frame(maxWidth: 360)
     }
 

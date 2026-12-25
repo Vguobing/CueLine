@@ -12,7 +12,6 @@ final class PrompterViewModel {
     enum Mode: String, CaseIterable, Identifiable {
         case voice = "语音跟读"
         case fixed = "固定速度"
-        case manual = "手动"
         var id: String { rawValue }
     }
 
@@ -141,11 +140,11 @@ final class PrompterViewModel {
 
     private(set) var diagnostics: DiagnosticsSnapshot?
 
-    init(script: ScriptItem, preset: String) {
+    init(script: ScriptItem) {
         let index = ScriptIndex(rawText: script.content)
         self.script = script
         self.scriptIndex = index
-        self.engine = FollowEngine(script: script.content, params: TuningParams.preset(named: preset))
+        self.engine = FollowEngine(script: script.content)
         // 稿件键必须与 engine.cursor 同一口径（token 下标域）：直接取 ScriptIndex.tokenKeys
         self.scriptKeys = index.tokenKeys
     }
@@ -197,10 +196,11 @@ final class PrompterViewModel {
         return max(160, min(h * ratio, 460))
     }
 
-    /// 浮窗最多能往下拖多少（0...180pt，且保证工具条/展开面板不压到底部录制栏与标签栏）
+    /// 浮窗最多能往下拖多少（0...180pt，且保证底部主控胶囊 / 展开菜单不压到浮窗）
     private func maxPanelTopOffset() -> CGFloat {
-        // 预留：底部录制栏 + 标签栏/安全区（~230，含余量）、面板下工具条（~66）、展开面板行
-        let bottomReserve: CGFloat = 230 + 66 + expandedPanelReserve
+        // 预留：底部主控胶囊 + 间距 + 标签栏/安全区（~230，含余量）、⋯ 菜单展开行（expandedPanelReserve）
+        // （V0.0.045 改版：原「面板下工具条 ~66」并入胶囊高度，不再单列）
+        let bottomReserve: CGFloat = 230 + expandedPanelReserve
         let available = viewportSize.height - bottomReserve - panelSize.height - panelTopMin
         return max(0, min(180, available))
     }
@@ -358,10 +358,24 @@ final class PrompterViewModel {
         isStageMode ? max(1, viewportSize.height - stageTopInset - stageBottomInset) : panelSize.height - 16 - 8
     }
 
+    /// 内容顶部留白（pt）：让第一行也停在锚点位置而不是贴着框顶（待办 1「文字不顶顶」）。
+    /// 取锚点高度：offset=0 时第 0 行顶边正好落在锚点（画布高 × 锚点比例）。
+    var contentTopPad: CGFloat { readLineOffset() }
+
+    /// 内容底部留白（pt）：让最后一行也能停在锚点位置（与顶部对称；框太矮放不下时为 0，末行贴框底）
+    var contentBottomPad: CGFloat { max(0, canvasHeight - readLineOffset() - lineHeight) }
+
+    /// 滚动坐标系里的锚点：内容整体下移 contentTopPad 后，锚点在滚动坐标中上移到 0。
+    /// ScrollTarget 的公式口径不变（offset = (行 + 进度) × 行高 − 锚点Y）；代入 0 后
+    /// 「第 i 行对齐锚点 ⇔ offset = i × 行高」，与旧公式在 topPad=0 时完全一致。
+    private var scrollAnchorY: CGFloat { readLineOffset() - contentTopPad }
+
     func maxOffset() -> CGFloat {
-        // 标准滚动：文字总高减可见高，能滚到「最后一行在框底」（看到结尾）
+        // 可滚动距离 = 内容总高（顶留白 + 行数×行高 + 底留白）− 可见高。
+        // 顶/底留白按锚点对称：任一行的行顶都能 (最多) 升到锚点位置；只剩 1 行时 maxOffset = 0。
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
-        return max(0, CGFloat(br.lines.count) * lineHeight - canvasHeight)
+        let contentHeight = contentTopPad + CGFloat(br.lines.count) * lineHeight + contentBottomPad
+        return max(0, contentHeight - canvasHeight)
     }
 
     /// 当前阅读行在画布内的锚点位置（QCam 实测 ≈ 画布高 56%；全 App 唯一口径）
@@ -378,11 +392,11 @@ final class PrompterViewModel {
         return br.lineOfToken[tokenIdx]
     }
 
-    /// 游标 → 滚动目标（离散）：让当前阅读行顶部停在锚点（开头 clamp 0，第一行贴顶）
+    /// 游标 → 滚动目标（离散）：让当前阅读行顶部停在锚点（offset=0 时第 0 行也停在锚点，顶部自然留白）
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         return ScrollTarget.anchorOffset(line: cursorLineIndex(), lineHeight: lineHeight,
-                                         anchorY: readLineOffset(), maxOffset: maxOffset())
+                                         anchorY: scrollAnchorY, maxOffset: maxOffset())
     }
 
     /// 游标 → 滚动目标（连续，Phase 1 丝滑引擎）：行号 + 行内进度 → 偏移。
@@ -398,7 +412,7 @@ final class PrompterViewModel {
         let span = max(1, last - first + 1)
         let progress = CGFloat(t - first + 1) / CGFloat(span)
         return ScrollTarget.continuousOffset(line: line, progress: progress, lineHeight: lineHeight,
-                                             anchorY: readLineOffset(), maxOffset: maxOffset())
+                                             anchorY: scrollAnchorY, maxOffset: maxOffset())
     }
 
     // MARK: - 每帧驱动（CADisplayLink，60/120Hz）
@@ -469,23 +483,14 @@ final class PrompterViewModel {
                         stopAutoScroll() // 滚到底：自动暂停
                     }
                 }
-            } else {
-                switch mode {
-                case .voice where isRunning || snapTarget != nil:
-                    let target = snapTarget ?? continuousTargetOffset()
-                    physics.step(to: target, dt: dt, maxOffset: maxOff)
-                    presentOffset(physics.offset)
-                    if snapTarget != nil, physics.isSettled(at: target) {
-                        snapTarget = nil
-                    }
-                case .fixed where isRunning:
-                    let next = ScrollTarget.clamp(physics.offset + autoSpeed * CGFloat(dt), maxOffset: maxOff)
-                    physics.reset(offset: next)
-                    presentOffset(next)
-                    // 固定速度也推进游标（共用同一游标）
-                    syncCursorFromOffset()
-                default:
-                    break
+            } else if isRunning || snapTarget != nil {
+                // 语音跟读 / 跳转吸附：临界阻尼弹簧追连续目标
+                // （匀速自动滚动已在上面的 isAutoScrolling 分支处理，不再有 mode 分支）
+                let target = snapTarget ?? continuousTargetOffset()
+                physics.step(to: target, dt: dt, maxOffset: maxOff)
+                presentOffset(physics.offset)
+                if snapTarget != nil, physics.isSettled(at: target) {
+                    snapTarget = nil
                 }
             }
         }
@@ -533,16 +538,9 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 重连归位：偏移直接回 0
-    private func hardResetOffset() {
-        snapTarget = nil
-        physics.reset(offset: 0)
-        presentOffset(0)
-    }
-
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let line = ScrollTarget.anchorLine(offset: physics.offset, anchorY: readLineOffset(),
+        let line = ScrollTarget.anchorLine(offset: physics.offset, anchorY: scrollAnchorY,
                                            lineHeight: lineHeight, lineCount: br.lines.count)
         let firstToken = br.lines[line].first ?? 0
         if firstToken > engine.cursor {
@@ -861,7 +859,7 @@ final class PrompterViewModel {
         physics.reset(offset: settled)
         snapTarget = nil
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let line = ScrollTarget.anchorLine(offset: settled, anchorY: readLineOffset(),
+        let line = ScrollTarget.anchorLine(offset: settled, anchorY: scrollAnchorY,
                                            lineHeight: lineHeight, lineCount: br.lines.count)
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
@@ -897,7 +895,8 @@ final class PrompterViewModel {
             canvas.apply(PrompterCanvasView.RenderState(
                 lineTexts: [], font: font,
                 lineHeight: lineHeight, cursorLine: 0, showBar: false, readBoundary: 0,
-                textInsetX: textInsetX, textAlign: textAlign))
+                textInsetX: textInsetX, textAlign: textAlign,
+                contentTopPad: contentTopPad, contentBottomPad: contentBottomPad))
             return
         }
         canvas.apply(PrompterCanvasView.RenderState(
@@ -908,7 +907,9 @@ final class PrompterViewModel {
             showBar: showBar,
             readBoundary: readBoundary,
             textInsetX: textInsetX,
-            textAlign: textAlign))
+            textAlign: textAlign,
+            contentTopPad: contentTopPad,
+            contentBottomPad: contentBottomPad))
     }
 
     private var lastProbeLabelAt = Date.distantPast
@@ -935,25 +936,6 @@ final class PrompterViewModel {
         probeUpdatePending = false
         canvas.accessibilityLabel = label
         #endif
-    }
-
-    func jumpToParagraph(_ index: Int) {
-        let paragraphs = scriptIndex.paragraphs
-        guard index >= 0, index < paragraphs.count else { return }
-        let startToken = paragraphs[index].lowerBound
-        engine.takeover(cursor: startToken, currentCumulative: lastCumulative)
-        snap(to: targetOffset())
-    }
-
-    func jumpLine(_ delta: Int) {
-        guard let br = breakResult, !br.lines.isEmpty else { return }
-        let line = engine.cursor > 0
-            ? br.lineOfToken[max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))]
-            : 0
-        let newLine = max(0, min(line + delta, br.lines.count - 1))
-        let token = br.lines[newLine].first ?? 0
-        engine.takeover(cursor: token, currentCumulative: lastCumulative)
-        snap(to: targetOffset())
     }
 
     /// 平滑滚到目标（临界阻尼弹簧由 tick 驱动，不再瞬移）
@@ -1043,7 +1025,7 @@ final class PrompterViewModel {
     func reloadScript() {
         let index = ScriptIndex(rawText: script.content)
         scriptIndex = index
-        engine = FollowEngine(script: script.content, params: engine.params)
+        engine = FollowEngine(script: script.content)
         // 与 init 同口径：稿件键取 token 级，随稿件重建
         scriptKeys = index.tokenKeys
         breakResult = nil

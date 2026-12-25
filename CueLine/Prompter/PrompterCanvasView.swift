@@ -39,6 +39,10 @@ final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
         var textInsetX: CGFloat = 12
         /// 文字对齐——显示设置面板「左/中/右」
         var textAlign: TextAlign = .left
+        /// 内容顶部留白（pt）：第一行也停在锚点位置，不贴框顶（待办 1「文字不顶顶」）
+        var contentTopPad: CGFloat = 0
+        /// 内容底部留白（pt）：最后一行也能停在锚点位置
+        var contentBottomPad: CGFloat = 0
     }
 
     // 回调给 ViewModel
@@ -50,6 +54,8 @@ final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
     private let fadeMask = CAGradientLayer()
     private var contentLineCount = 0
     private var contentLineHeight: CGFloat = 44
+    private var contentTopPad: CGFloat = 0
+    private var contentBottomPad: CGFloat = 0
 
     /// 用户手指是否正在控制滚动（拖动 / 惯性滑行中 / 手指按着）。
     /// 直接读 UIScrollView 自带状态：不会被「拖到一半进后台/系统手势打断」的缺失回调卡死。
@@ -104,10 +110,11 @@ final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
         positionCanvas()
     }
 
-    /// 内容尺寸 = 整篇稿件高度（只决定可滚动范围，不再给绘制层分配整层位图）
+    /// 内容尺寸 = 顶留白 + 整篇稿件高度 + 底留白（只决定可滚动范围，不再给绘制层分配整层位图）
     private func layoutContent() {
         let width = max(bounds.width, 1)
-        let height = max(CGFloat(contentLineCount) * contentLineHeight, 1)
+        let textHeight = contentTopPad + CGFloat(contentLineCount) * contentLineHeight + contentBottomPad
+        let height = max(textHeight, 1)
         let size = CGSize(width: width, height: height)
         if contentSize != size { contentSize = size }
     }
@@ -139,8 +146,12 @@ final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
             || canvas.state?.lineHeight != state.lineHeight
             || canvas.state?.textInsetX != state.textInsetX
             || canvas.state?.textAlign != state.textAlign
+            || canvas.state?.contentTopPad != state.contentTopPad
+            || canvas.state?.contentBottomPad != state.contentBottomPad
         contentLineCount = state.lineTexts.count
         contentLineHeight = state.lineHeight
+        contentTopPad = state.contentTopPad
+        contentBottomPad = state.contentBottomPad
         if layoutChanged {
             layoutContent()
             positionCanvas()
@@ -213,6 +224,8 @@ private final class CanvasContentView: UIView {
             || old?.lineHeight != state.lineHeight
             || old?.textInsetX != state.textInsetX
             || old?.textAlign != state.textAlign
+            || old?.contentTopPad != state.contentTopPad
+            || old?.contentBottomPad != state.contentBottomPad
         self.state = state
         if layoutChanged {
             cache.removeAll(keepingCapacity: true)
@@ -239,7 +252,7 @@ private final class CanvasContentView: UIView {
         guard let state, state.lineHeight > 0 else { return }
         let lh = state.lineHeight
         for idx in lines where idx >= 0 && idx < state.lineTexts.count {
-            let y = CGFloat(idx) * lh - visibleOffset
+            let y = state.contentTopPad + CGFloat(idx) * lh - visibleOffset
             setNeedsDisplay(CGRect(x: 0, y: y, width: bounds.width, height: lh))
         }
     }
@@ -275,6 +288,7 @@ private final class CanvasContentView: UIView {
         let lh = state.lineHeight
         let offset = visibleOffset
         let viewHeight = bounds.height
+        let topPad = state.contentTopPad   // 顶部留白：第 i 行内容 y = topPad + i*lh（待办 1）
         // 边距：显示设置面板「边距」→ 左右内边距（pt）
         let inset = max(2, state.textInsetX)
         let textArea = max(1, bounds.width - inset * 2)
@@ -294,7 +308,7 @@ private final class CanvasContentView: UIView {
             let barX = max(2, min(bounds.width - 2 - barWidth, rawBarX))
             let barRect = CGRect(
                 x: barX,
-                y: CGFloat(state.cursorLine) * lh - offset + lh * 0.14,
+                y: topPad + CGFloat(state.cursorLine) * lh - offset + lh * 0.14,
                 width: barWidth,
                 height: lh * 0.72
             )
@@ -304,9 +318,9 @@ private final class CanvasContentView: UIView {
             }
         }
 
-        // ② 只画可见行（rect 为视口本地坐标，±1 行余量）
-        let first = max(0, Int((offset + rect.minY) / lh) - 1)
-        let last = min(state.lineTexts.count - 1, Int((offset + rect.maxY) / lh) + 1)
+        // ② 只画可见行（rect 为视口本地坐标，±1 行余量；先减去顶部留白再换算行号）
+        let first = max(0, Int((offset + rect.minY - topPad) / lh) - 1)
+        let last = min(state.lineTexts.count - 1, Int((offset + rect.maxY - topPad) / lh) + 1)
         guard first <= last else { return }
 
         let ascent = state.font.ascender
@@ -330,7 +344,7 @@ private final class CanvasContentView: UIView {
                 variant = 0
             }
             guard let line = line(at: i, variant: variant) else { continue }
-            let baselineTopDown = CGFloat(i) * lh - offset + (lh - (ascent + descent)) / 2 + ascent
+            let baselineTopDown = topPad + CGFloat(i) * lh - offset + (lh - (ascent + descent)) / 2 + ascent
             let baseline = viewHeight - baselineTopDown
             let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
 

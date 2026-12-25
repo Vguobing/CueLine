@@ -69,27 +69,27 @@ final class CueLineUITests: XCTestCase {
         XCTAssertTrue(canvas.exists, "滑动后界面应存活")
     }
 
-    /// 用户旅程 2：跳到末尾按钮 → 滚动跳到最大偏移（按钮不是摆设）
+    /// 用户旅程 2：跳到末尾（V0.0.045 起收进「⋯ 更多」菜单）→ 滚动跳到最大偏移（按钮不是摆设）
     func testJumpToEndButtonResponds() throws {
         waitForReady()
         let beforeProbe = probe()
         print("[UITEST] 前: \(String(describing: beforeProbe))")
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/jump_step0.png"))
-        let btn = app.buttons["jumpDown"].firstMatch
-        XCTAssertTrue(btn.exists, "工具胶囊下一句按钮不存在")
-        // 兼容模式：该用例断言「按钮动作改变引擎游标」，用 VERIFY 日志层断言
-        // （accessibility 标签的无障碍框缓存导致 offset 读取滞后，为已知测试基建限制，不影响真机手指）
-        btn.tap()
-        sleep(1)
-        btn.tap()
-        sleep(1)
-        btn.tap()
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "主控胶囊的「更多」键不存在")
+        more.tap()
+        let jumpEnd = app.buttons["menuJumpEnd"].firstMatch
+        XCTAssertTrue(jumpEnd.waitForExistence(timeout: 5), "「更多」菜单里没有『跳到结尾』")
+        jumpEnd.tap()
         sleep(2)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/jump_step3.png"))
         let afterProbe = probe()
-        print("[UITEST] 第3次后: \(String(describing: afterProbe))")
-        // UI 层断言改为：跟读开关仍存在且可交互（界面活着）
-        XCTAssertTrue(btn.exists, "交互后界面应存活")
+        print("[UITEST] 点『跳到结尾』后: \(String(describing: afterProbe))")
+        // 真断言：offset 必须变大（走的是真动作）
+        if let before = beforeProbe, let after = afterProbe {
+            XCTAssertGreaterThan(after.offset, before.offset, "点『跳到结尾』后 offset 应增大")
+        }
+        XCTAssertTrue(more.exists, "交互后界面应存活")
     }
 
     /// 用户旅程 3：跟读开关 → Toast 反馈 + 状态切换
@@ -113,10 +113,13 @@ final class CueLineUITests: XCTestCase {
     /// 用户旅程 4：字号加减 → 文字尺寸变化（排版即时生效）
     func testFontButtonsChangeLayout() throws {
         waitForReady()
-        // Phase 2：字号 −/＋ 移入「显示设置」面板（8 键工具条第 6 键「大小」）
-        let ds = app.buttons["displaySettings"].firstMatch
-        XCTAssertTrue(ds.waitForExistence(timeout: 5), "显示设置键不存在")
-        ds.tap()
+        // V0.0.045：字号 −/＋ 在「⋯ 更多 → 显示设置」里
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        more.tap()
+        let display = app.buttons["menuDisplay"].firstMatch
+        XCTAssertTrue(display.waitForExistence(timeout: 5), "「更多」菜单里没有『显示设置』")
+        display.tap()
         let plus = app.buttons["fontPlus"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "字号加按钮不存在")
         plus.tap(); plus.tap(); plus.tap()
@@ -125,9 +128,11 @@ final class CueLineUITests: XCTestCase {
         let minus = app.buttons["fontMinus"].firstMatch
         XCTAssertTrue(minus.exists, "字号减按钮不存在")
         minus.tap(); minus.tap(); minus.tap()
-        // 断言不崩溃且界面仍可交互：跳到开头（原「重置」键已由 8 键工具条的 jumpUp 承担）
+        // 断言不崩溃且界面仍可交互：主控胶囊的「回到开头」（菜单展开时胶囊仍可点）
         let reset = app.buttons["jumpUp"].firstMatch
         XCTAssertTrue(reset.exists)
         reset.tap()
+        // 收起菜单：再点一次「更多」
+        more.tap()
     }
 }

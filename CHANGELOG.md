@@ -2,6 +2,16 @@
 
 > 版本号规则：V0.0.020 起步，每次交付 +0.0.001。本文件与 App 内「设置 → 版本与更新」同步维护。
 
+## V0.0.045（2026-12-26）
+
+- **底部主控胶囊改版（乔布斯视角）**：8 键白色工具条 + 独立录制栏 → 一条深色玻璃主控胶囊：`回到开头 / 录制（76pt 白环红芯，正下方拇指可达）/ ⋯ 更多`；录制中原位形变为 `暂停·继续 / 停止（红芯收成圆角方块、呼吸、触感）/ 拍照`；播放键撤出主控条，收进「⋯ 更多 → 自动滚动（匀速）」，连同显示设置、滚动速度、提词器外观（三组子面板深色玻璃化）、跳到结尾、编辑稿件、提词台模式共 7 行菜单；提词台模式同步玻璃化
+- **待办 1 文字不顶顶**：内容顶部加锚点留白（contentTopPad = 锚点）＋底部对称留白 → 第一行（offset=0）与最后一行都停在框内 56% 锚点位置，上方自然留白
+- **待办 3 动态声波**：语音钮改为 5 根声波条，随麦克风音量实时起伏（静音低矮、关闭静态）
+- **死代码清理**：CueCore 删 TranscriptDeltaTracker / TuningParams（含 3 预设）/ FollowState.lost，FollowEngine 去 params；App 层删 jumpToParagraph / jumpLine / Mode.manual / hardResetOffset / 空转的「预设」参数
+- **地基第一批（AI 与上架端口）**：CueCore 新增 ScriptAssistant 协议 + RuleBasedAssistant 骨架、EntitlementProvider + FreeAllEntitlements；ScriptItem 加 revision / isArchived + ScriptSchemaV1 / ScriptMigrationPlan（CueLineApp 手动 ModelContainer）；新增 PrivacyInfo.xcprivacy（UserDefaults CA92.1 + SystemBootTime 35F9.1）
+- 版本号规则纠正：此前误写的 V0.1.0~V0.3.1 一律改回 V0.0.040~V0.0.044（0.0.0xx 递增，不许跳大版本）
+- 文档：`docs/设计-底部工具条与录制键.md`（定稿+落地）、`docs/地基-AI与上架.md`（第一批已落）、`docs/待办.md` 加美颜条目
+
 ## V0.0.044（2026-12-26）
 
 - **App 图标**：用户提供的 智能提词器App图标.png（1536²）裁切为 1024² 全出血不透明 AppIcon（四角深藏青填平、无白边无透明通道），接入 Assets.xcassets；主屏与设置页均已确认

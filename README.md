@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.044**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 已完成）｜ 下一步：Phase 5 验收基建 + 用户反馈待办（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.045**（Phase 1 丝滑引擎 + Phase 2 QCam 对齐界面 + Phase 3 跟读正确性 + Phase 4 设置/清理/稳定 + App 图标与设置页瘦身 + 底部主控胶囊改版/文字居中留白/动态声波/地基第一批 已完成）｜ 下一步：待办 2 智能自动断行、美颜、Phase 5 验收基建（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -22,8 +22,8 @@
 
 ```
 CueCore/            平台无关引擎包（纯 Swift）
-  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · TuningParams
-  Tests/            49 项单元测试
+  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · ScriptAssistant · Entitlements
+  Tests/            55 项单元测试
 CueLine/            iOS App（SwiftUI，iOS 17+）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Voice/            SFSpeechRecognizer 端侧识别

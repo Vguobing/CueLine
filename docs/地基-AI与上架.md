@@ -1,7 +1,7 @@
 # CueLine 地基：AI 与上架（端口规划）
 
 > 缘起：2026-12-26 用户原话整理——「半年以后会考虑上架赚钱，AI 应该是核心」「地基这一块在最初就考虑好，该留的端口就留好，避免后续尴尬」。
-> 状态：**规划稿，待沟通**。第 6 节「现在做」清单经用户同意后再动代码。
+> 状态：**地基第一批已落地（V0.0.045，2026-12-26，用户批准「按照你的建议来」）**：`CueCore/ScriptAssistant.swift`、`CueCore/Entitlements.swift`（+ FoundationPortTests 7 条，CueCore 共 55 测试）、`ScriptItem` 加 `revision/isArchived` + `ScriptSchemaV1/ScriptMigrationPlan`、`CueLine/Resources/PrivacyInfo.xcprivacy`。其余「到点做」。
 
 ## 1. 用户的想法（整理成四句）
 
@@ -133,10 +133,11 @@ public struct FreeAllEntitlements: EntitlementProvider { ... }
 ### 4.8 工程目录边界（建议）
 
 ```
-CueCore/Sources/CueCore/Assistant/     AssistantProtocol.swift, AssistModels.swift   (纯逻辑，swift test 可测)
-CueLine/Services/Assistant/            RuleBasedAssistant.swift,（以后）FoundationModelsAssistant.swift, RemoteLLMAssistant.swift
-CueLine/Services/Commerce/             Entitlements.swift,（以后）StoreKitEntitlementProvider.swift
-CueLine/Services/Analytics/            （可选）NoopAnalytics.swift
+CueCore/Sources/CueCore/ScriptAssistant.swift   ✅ 已落：协议 + 结果模型 + RuleBasedAssistant 骨架（纯逻辑，swift test 可测）
+CueCore/Sources/CueCore/Entitlements.swift      ✅ 已落：ProFeature + EntitlementProvider + FreeAllEntitlements
+CueLine/Services/Assistant/                     （以后）FoundationModelsAssistant.swift, RemoteLLMAssistant.swift
+CueLine/Services/Commerce/                      （以后）StoreKitEntitlementProvider.swift, PaywallView
+CueLine/Services/Analytics/                     （可选）NoopAnalytics.swift
 ```
 
 - 约定：`CueCore` 不引入网络 / StoreKit / UIKit 依赖，保持 `swift test --enable-xctest` 纯本地。
@@ -154,12 +155,12 @@ CueLine/Services/Analytics/            （可选）NoopAnalytics.swift
 
 ## 6. 「现在做 / 到点做 / 不做」清单
 
-**现在做（零界面变化、成本很小，建议这周就落）**
-- [ ] `ScriptAssistant` 协议 + `AssistRequest / AssistSuggestion / AssistantCapability` 模型（CueCore，带单测）
-- [ ] `RuleBasedAssistant` 骨架（先只做标点断句与词典接口，词典内容 AI 1.0 再填）
-- [ ] `EntitlementProvider` + `ProFeature` + `FreeAllEntitlements`
-- [ ] `ScriptItem` 加 `createdAt / revision / isArchived`，加 `VersionedSchema` V1 壳子
-- [ ] `PrivacyInfo.xcprivacy` + `project.yml` 声明
+**现在做（零界面变化、成本很小）——✅ 全部已落（V0.0.045）**
+- [x] `ScriptAssistant` 协议 + `AssistRequest / AssistSuggestion / AssistantCapability / AssistSeverity` 模型 → `CueCore/Sources/CueCore/ScriptAssistant.swift`（+ FoundationPortTests 单测）
+- [x] `RuleBasedAssistant` 骨架 → 同文件（id "rules"，capabilities [.autoSegment, .complianceCheck]，suggest 暂返回 []，AI 1.0 填词典与断句规则）
+- [x] `EntitlementProvider` + `ProFeature` + `FreeAllEntitlements` → `CueCore/Sources/CueCore/Entitlements.swift`（放 CueCore 便于单测；StoreKit 2 实现以后放 App 层）
+- [x] `ScriptItem`：`createdAt` 原有；新增 `revision: Int = 1`、`isArchived: Bool = false`；`ScriptSchemaV1`（VersionedSchema）+ `ScriptMigrationPlan`；`CueLineApp.init` 手动 `ModelContainer(for: schema, migrationPlan:, configurations:)`（SwiftUI `.modelContainer(for:)` 没有 migrationPlan 参数）。真机旧数据轻量迁移已验（macOS 27 SwiftData 脚本模拟旧 store → 迁移后数据在，revision=1/isArchived=false）
+- [x] `PrivacyInfo.xcprivacy` → `CueLine/Resources/PrivacyInfo.xcprivacy`（xcodegen 自动入 Resources，已确认打进 bundle）：无追踪、不收集数据；Required Reason 两项：`UserDefaults/CA92.1`（@AppStorage）+ `SystemBootTime/35F9.1`（SpeechBackend 用 `ProcessInfo.systemUptime` 做音量节流）
 
 **到点做**：StoreKit 2、付费墙、云 AI 代理、端侧润色、违规词词典内容、CloudKit 同步、账号（如需要）。
 

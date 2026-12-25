@@ -40,46 +40,124 @@ struct PrompterToastView: View {
     }
 }
 
-/// QCam 同款工具条按键（34×34；激活 = 红底白图标；dimmed = 变灰不可点）
-struct PrompterToolButton: View {
-    var icon: String? = nil
-    var text: String? = nil
+/// 按压反馈：按下去缩到 94%、略变暗，松手回弹（主控胶囊 / 菜单键 / 录制键共用）
+struct PressableControlStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// 主控胶囊 / 提词台小工具条的小圆键（48×48 触控区）：白 0.95 图标；dimmed 变暗；
+/// highlighted = 白 0.18 圆底（菜单开 / 自动滚动中）
+struct ControlKey: View {
+    let icon: String
     let id: String
     let label: String
-    var isActive: Bool = false
     var dimmed: Bool = false
+    var highlighted: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 15, weight: .semibold))
-                } else if let text {
-                    Text(text)
-                        .font(.system(size: 13, weight: .bold))
-                }
-            }
-            .frame(width: 34, height: 34)
-            .foregroundStyle(dimmed ? Color.black.opacity(0.25) : (isActive ? Color.white : Color.black.opacity(0.8)))
-            .background(Circle().fill(isActive ? PrompterPalette.accentRed : Color.clear))
-            .contentShape(Rectangle())
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(dimmed ? Color.white.opacity(0.28) : Color.white.opacity(0.95))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Color.white.opacity(highlighted ? 0.18 : 0.001)))
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableControlStyle())
         .disabled(dimmed)
         .accessibilityIdentifier(id)
         .accessibilityLabel(label)
     }
 }
 
+/// 录制主键（76pt）：白色外环 + 红色渐变芯；录制中红芯形变为圆角方块（停止并保存）、外环变红、
+/// 轻微呼吸；按下有触感反馈。位置在胶囊正中，单手拇指可达。
+struct RecordButton: View {
+    let isRecording: Bool
+    let isPaused: Bool
+    let onStart: () -> Void
+    let onStop: () -> Void
+
+    @State private var breathing = false
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            if isRecording { onStop() } else { onStart() }
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(isRecording ? PrompterPalette.accentRed.opacity(0.85) : Color.white.opacity(0.95),
+                                  lineWidth: 3.5)
+                    .frame(width: 76, height: 76)
+                RoundedRectangle(cornerRadius: isRecording ? 8 : 31, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(red: 1.0, green: 0.36, blue: 0.30),
+                                                  Color(red: 0.90, green: 0.19, blue: 0.16)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: isRecording ? 30 : 62, height: isRecording ? 30 : 62)
+                    .scaleEffect(isRecording && !isPaused ? (breathing ? 1.0 : 0.90) : 1.0)
+                    .shadow(color: Color.black.opacity(0.25), radius: 3, y: 1)
+            }
+            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isRecording)
+            .frame(width: 76, height: 76)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressableControlStyle())
+        .accessibilityIdentifier("recordButton")
+        .accessibilityLabel(isRecording ? "停止并保存录制" : "开始录制")
+        .onChange(of: isRecording) { _, rec in
+            if rec {
+                breathing = false
+                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { breathing = true }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { breathing = false }
+            }
+        }
+    }
+}
+
+/// 五根声波条（待办 3）：语音跟踪开启时随麦克风音量（0…1）实时起伏，静音时低矮；
+/// 关闭时是静态小波形。红色圆钮（开）/ 米白圆钮（关）底不变。
+struct WaveformIcon: View {
+    var level: CGFloat   // 0...1 麦克风音量
+    var active: Bool
+    /// 每根条的高度权重：中间高两边低、略错开（像真实波形）
+    private static let weights: [CGFloat] = [0.50, 0.82, 1.0, 0.72, 0.55]
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 2.6) {
+            ForEach(Array(Self.weights.enumerated()), id: \.offset) { _, w in
+                Capsule()
+                    .fill(Color.white.opacity(active ? 1.0 : 0.55))
+                    .frame(width: 3, height: barHeight(w))
+            }
+        }
+        .frame(width: 40, height: 40)
+        .animation(.easeOut(duration: 0.10), value: level)
+        .animation(.easeOut(duration: 0.18), value: active)
+    }
+
+    private func barHeight(_ w: CGFloat) -> CGFloat {
+        let l = min(1, max(0, level))
+        if active { return 4 + w * (2 + 16 * l) }   // 静音 5~6pt → 最大声约 22pt
+        return 4 + w * 10                            // 关闭：静态 9~14pt
+    }
+}
+
 /// 红色圆形声波按钮（QCam 位置：方框内右侧中下边缘）：
-/// 红 = 语音跟踪开；米白/灰 = 关。点按切换并弹白色胶囊 Toast。
+/// 红 = 语音跟踪开；米白/灰 = 关。点按切换并弹白色胶囊 Toast；图标是随音量跳动的声波。
 struct VoiceToggleButton: View {
     let vm: PrompterViewModel
 
     var body: some View {
         let on = vm.isRunning || vm.isVoicePreparing
+        let level: CGFloat = on ? CGFloat(min(1, max(0, vm.micLevel))) : 0
         Button {
             if vm.isRunning || vm.isVoicePreparing {
                 vm.stopVoice()
@@ -90,10 +168,7 @@ struct VoiceToggleButton: View {
                 vm.showToast(vm.isRunning ? "语音跟踪已开启" : "正在启动语音跟踪…")
             }
         } label: {
-            Image(systemName: "waveform")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(on ? Color.white : Color(white: 0.36))
-                .frame(width: 40, height: 40)
+            WaveformIcon(level: level, active: on)
                 .background(Circle().fill(on ? PrompterPalette.accentRed : PrompterPalette.ivory))
                 .contentShape(Circle())
         }
@@ -103,10 +178,71 @@ struct VoiceToggleButton: View {
     }
 }
 
+/// 「⋯ 更多」菜单的一行（44pt 高）：左图标 + 标题 + 可选右箭头
+struct MenuRow: View {
+    let icon: String
+    let title: String
+    let id: String
+    var trailingChevron: Bool = false
+    var highlighted: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.9))
+                    .frame(width: 24)
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.95))
+                Spacer(minLength: 8)
+                if trailingChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.4))
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+        .accessibilityLabel(title)
+    }
+}
+
+/// 子面板顶部「‹ 返回」行（回到「更多」主菜单）
+struct MenuBackRow: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .bold))
+                Text(title)
+                    .font(.system(size: 14, weight: .bold))
+                Spacer(minLength: 8)
+            }
+            .foregroundStyle(Color.white.opacity(0.82))
+            .padding(.horizontal, 8)
+            .frame(height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("menuBack")
+        .accessibilityLabel("返回更多菜单")
+    }
+}
+
 // MARK: - 提词播放页（Phase 2：QCam 对齐界面）
 
 /// 提词页：全屏相机预览 + 顶部自绘状态行（隐藏系统状态栏）+ QCam 式提词浮窗 +
-/// 红色语音跟踪圆钮 + 底部白色胶囊 8 键工具条（3 个展开面板）+ 全屏提词台模式 + 底部录制栏
+/// 红色声波圆钮 + 底部深色玻璃主控胶囊（回到开头 / 录制 / ⋯ 更多菜单）+ 全屏提词台模式
 struct PrompterView: View {
     let item: ScriptItem
     // 默认值与 SettingsView / PrompterViewModel 统一（QCam：字号 33、行高 1.15、速度档位 13）
@@ -212,8 +348,8 @@ struct PrompterView: View {
     }
 
     private func makeViewModel() {
-        // 预设已随旧引擎参数退役（FollowMatcher 不需要调参），固定用「均衡」构造
-        let model = PrompterViewModel(script: item, preset: "均衡")
+        // 旧调参预设已随 FollowEngine.params 一起删除（FollowMatcher 不需要调参）
+        let model = PrompterViewModel(script: item)
         #if DEBUG
         if let f = VoiceTestHarness.preferredFontSize {
             model.fontSize = f // 启动参数指定字号（排版验证用）
@@ -243,9 +379,13 @@ struct PrompterView: View {
         ZStack(alignment: .bottom) {
             // 全屏相机预览 + 顶部状态行 + 提词浮窗（坐标 = 整屏坐标）
             teleprompterArea(vm)
-            // 录制控件悬浮在画面底部，不占 TabView 也不挤压提词区
-            recordBar(vm)
-                .padding(.bottom, 18)
+            // 底部主控胶囊（回到开头 / 录制 / ⋯ 更多）+ 上弹菜单：悬浮在画面底部，单手拇指可达
+            BottomControlBar(vm: vm, camera: camera, onEdit: { editingItem = item }, onEnterStage: {
+                skipAutoVoiceOnReturn = true
+                vm.setStageMode(true)
+                isStageMode = true
+            })
+            .padding(.bottom, 12)
         }
         .overlay(alignment: .top) { toastOverlay(vm) }
         .background(Color.black.ignoresSafeArea())
@@ -356,12 +496,8 @@ struct PrompterView: View {
                     .ignoresSafeArea()
 
                 // 提词浮窗：顶部对齐 + offset 平移（offset 不触发父布局重排，拖动无残影/抖动）
-                TeleprompterPanel(vm: vm, onEdit: { editingItem = item }, onEnterStage: {
-                    skipAutoVoiceOnReturn = true
-                    vm.setStageMode(true)
-                    isStageMode = true
-                })
-                .offset(x: vm.panelLeadingPadding, y: vm.panelTopPadding)
+                TeleprompterPanel(vm: vm)
+                    .offset(x: vm.panelLeadingPadding, y: vm.panelTopPadding)
             }
             .scaleEffect(x: vm.mirrorH ? -1 : 1, y: vm.mirrorV ? -1 : 1)
             .overlay(alignment: .top) {
@@ -389,103 +525,25 @@ struct PrompterView: View {
         .ignoresSafeArea()
     }
 
-    // MARK: 底部录制栏（原生相机样式：大红包+深圈，与提词控制完全独立；不动）
-
-    private func recordBar(_ vm: PrompterViewModel) -> some View {
-        HStack(spacing: 44) {
-            if camera.isRecording {
-                // 左：暂停 / 继续
-                Button {
-                    camera.togglePause()
-                } label: {
-                    Image(systemName: camera.isPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
-                        .background(Circle().fill(Color.white.opacity(0.22)))
-                }
-                // 中：录制中 → 红方块（点=停止保存）；空闲 → 红圆（点=开始）
-                Button {
-                    camera.stopRecording()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(Color(white: 0.22), lineWidth: 5)
-                            .frame(width: 76, height: 76)
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(red: 1.0, green: 0.28, blue: 0.23))
-                            .frame(width: 34, height: 34)
-                    }
-                }
-                // 右：拍照
-                Button {
-                    camera.capturePhoto()
-                } label: {
-                    Image(systemName: "camera")
-                        .font(.system(size: 19))
-                        .foregroundStyle(.white)
-                        .frame(width: 52, height: 52)
-                        .background(Circle().fill(Color.white.opacity(0.22)))
-                }
-            } else {
-                // 空闲：单个原生样式大红包
-                Button {
-                    camera.startRecording()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(Color(white: 0.22), lineWidth: 5)
-                            .frame(width: 76, height: 76)
-                        Circle()
-                            .fill(Color(red: 1.0, green: 0.28, blue: 0.23))
-                            .frame(width: 62, height: 62)
-                    }
-                }
-                .accessibilityIdentifier("recordButton")
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
-        .background(Capsule().fill(Color.black.opacity(0.55)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-    }
 }
 
-// MARK: - 提词浮窗（拖动把手 + 文本区 + 红色语音圆钮 + 8 键工具条 + 3 个展开面板）
+// MARK: - 提词浮窗（拖动把手 + 文本区 + 红色声波圆钮）
 
-/// 工具条下方可展开的 3 个设置面板（QCam 同款）
+/// 工具条下方可展开的 3 个设置面板（收进「⋯ 更多」菜单）
 private enum PrompterPanelKind {
     case display        // 显示设置：字号 / 行高 / 边距 / 对齐
     case speed          // 滚动速度：− 13 ＋
-    case teleprompter   // 提词器面板：不透明度 / 提词器高度
+    case teleprompter   // 提词器外观：不透明度 / 提词器高度
 }
 
 struct TeleprompterPanel: View {
     let vm: PrompterViewModel
-    let onEdit: () -> Void
-    let onEnterStage: () -> Void
 
-    @State private var activePanel: PrompterPanelKind?
     /// 浮窗位置记忆（用户拖把手下移量 0...180pt，重启后保留）
     @AppStorage("panelTopOffset") private var storedPanelTopOffset = 0.0
 
     var body: some View {
-        VStack(spacing: 10) {
-            panel
-            controlArea
-        }
-        .onAppear { syncExpandedReserve() }
-        .onChange(of: activePanel) { _, _ in syncExpandedReserve() }
-    }
-
-    /// 展开面板会多出设置行：通知 VM 给底部留空间，避免压到录制栏
-    private func syncExpandedReserve() {
-        switch activePanel {
-        case .display: vm.setExpandedPanelReserve(178)      // 4 行 + 行距
-        case .teleprompter: vm.setExpandedPanelReserve(90)  // 2 行 + 行距
-        case .speed: vm.setExpandedPanelReserve(46)         // 1 行 + 行距
-        case nil: vm.setExpandedPanelReserve(0)
-        }
+        panel
     }
 
     // MARK: 提词框（毛玻璃 + 把手 + 画布 + 语音跟踪圆钮）
@@ -536,85 +594,174 @@ struct TeleprompterPanel: View {
                 .padding(.bottom, 4)
         }
     }
+}
 
-    // MARK: 工具条 + 展开面板（同一块浅色玻璃底，QCam 同款）
+// MARK: - 底部主控胶囊 + 「⋯ 更多」菜单（V0.0.045 设计改版）
 
-    private var controlArea: some View {
+/// 「⋯ 更多」卡片当前显示的内容
+enum BottomMenuKind: Equatable {
+    case closed
+    case root        // 主菜单：显示设置 / 滚动速度 / 提词器外观 / 自动滚动 / 跳到结尾 / 编辑稿件 / 提词台模式
+    case display     // 显示设置 4 行（字号 / 行高 / 边距 / 对齐）
+    case speed       // 滚动速度 1 行
+    case appearance  // 提词器外观 2 行（不透明度 / 高度）
+}
+
+/// 底部主控胶囊 + 「⋯ 更多」菜单（乔布斯视角改版，2026-12-26 用户批准）：
+/// - 空闲态：[回到开头 48] [录制 76（白环红芯）] [⋯ 更多 48]
+/// - 录制态：[暂停/继续 48] [停止 76（红芯形变方块）] [拍照 48]——原位形变，不跳位
+/// - ⋯ 菜单向上弹出：把「准备类」功能（显示设置 / 滚动速度 / 提词器外观 / 自动滚动 / 跳到结尾 /
+///   编辑稿件 / 提词台模式）收进菜单；主控条只留最高频的动作。材质与提词浮窗同族（深色 ultraThinMaterial）。
+struct BottomControlBar: View {
+    let vm: PrompterViewModel
+    let camera: CameraManager
+    let onEdit: () -> Void
+    let onEnterStage: () -> Void
+
+    @State private var menu: BottomMenuKind = .closed
+
+    var body: some View {
         VStack(spacing: 8) {
-            if let activePanel {
-                panelRows(activePanel)
-            }
-            controlPill
+            if menu != .closed { menuCard }
+            capsule
         }
-        .padding(.horizontal, activePanel == nil ? 8 : 10)
-        .padding(.vertical, activePanel == nil ? 6 : 8)
-        .frame(width: activePanel == nil ? nil : min(max(vm.panelSize.width - 24, 300), 390))
-        .background {
-            if activePanel == nil {
-                Capsule().fill(Color.white.opacity(0.92))
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: menu)
+        .onChange(of: menu) { _, _ in syncExpandedReserve() }
+        .onChange(of: camera.isRecording) { _, rec in
+            if rec { menu = .closed } // 开录即收起菜单，不挡录制造型
+        }
+        .onDisappear { vm.setExpandedPanelReserve(0) }
+    }
+
+    // MARK: 主控胶囊
+
+    private var capsule: some View {
+        HStack(spacing: 22) {
+            if camera.isRecording {
+                // 录制态：原位形变——左＝暂停/继续，中＝停止并保存，右＝拍照
+                ControlKey(icon: camera.isPaused ? "play.fill" : "pause.fill",
+                           id: "recordPause",
+                           label: camera.isPaused ? "继续录制" : "暂停录制") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    camera.togglePause()
+                }
+                RecordButton(isRecording: true, isPaused: camera.isPaused,
+                             onStart: {}, onStop: { camera.stopRecording() })
+                ControlKey(icon: "camera.fill", id: "recordPhoto", label: "拍照") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    camera.capturePhoto()
+                }
             } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.white.opacity(0.62))
+                // 空闲态：回到开头 / 录制 / ⋯ 更多
+                ControlKey(icon: "arrow.counterclockwise", id: "jumpUp", label: "回到开头") {
+                    vm.jumpToTop()
+                }
+                RecordButton(isRecording: false, isPaused: false,
+                             onStart: { camera.startRecording() }, onStop: {})
+                ControlKey(icon: "ellipsis", id: "moreButton", label: "更多",
+                           highlighted: menu != .closed) {
+                    toggleMenu()
                 }
             }
         }
+        .padding(.horizontal, 24)
+        .frame(height: 92)
+        .background {
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Color.black.opacity(0.55))
+            }
+        }
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        // 注意：不要给胶囊容器加 accessibilityIdentifier——SwiftUI 会把容器标识覆盖到所有子按钮上
+        // （实测子按钮 id 全变成 controlCapsule，moreButton / jumpUp / recordButton 全查不到）
     }
 
-    /// 8 键（QCam 同款顺序）：开头 / 结尾 / 播放(暂停) / 滚动速度 / 编辑脚本 / 显示设置 / 提词器面板 / 提词台模式
-    private var controlPill: some View {
-        HStack(spacing: 4) {
-            PrompterToolButton(icon: "arrow.up.to.line", id: "jumpUp", label: "跳到开头") {
-                vm.jumpToTop()
-            }
-            PrompterToolButton(icon: "arrow.down.to.line", id: "jumpDown", label: "跳到结尾") {
-                vm.jumpToEnd()
-            }
-            playButton
-            PrompterToolButton(icon: "gauge.with.needle", id: "speedButton", label: "滚动速度",
-                               isActive: activePanel == .speed, dimmed: !vm.canScroll) {
-                guard vm.canScroll else { return } // 只在有稿可滚时可用
-                togglePanel(.speed)
-            }
-            PrompterToolButton(icon: "square.and.pencil", id: "editButton", label: "编辑脚本") {
-                activePanel = nil
-                onEdit()
-            }
-            // 显示设置：QCam 图标是文字「大小」
-            PrompterToolButton(text: "大小", id: "displaySettings", label: "显示设置",
-                               isActive: activePanel == .display) {
-                togglePanel(.display)
-            }
-            PrompterToolButton(icon: "rectangle.portrait.topthird.inset.filled", id: "teleprompterPanel",
-                               label: "提词器面板", isActive: activePanel == .teleprompter) {
-                togglePanel(.teleprompter)
-            }
-            PrompterToolButton(icon: "arrow.up.left.and.arrow.down.right", id: "stageMode", label: "提词台模式") {
-                activePanel = nil
-                onEnterStage()
-            }
+    private func toggleMenu() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        menu = (menu == .closed) ? .root : .closed
+    }
+
+    /// 菜单展开会多出高度：通知 VM 给底部留空间，避免压到提词浮窗
+    private func syncExpandedReserve() {
+        switch menu {
+        case .closed: vm.setExpandedPanelReserve(0)
+        case .root: vm.setExpandedPanelReserve(280)      // 7 行主菜单
+        case .display: vm.setExpandedPanelReserve(170)   // 返回行 + 4 行
+        case .speed: vm.setExpandedPanelReserve(64)      // 返回行 + 1 行
+        case .appearance: vm.setExpandedPanelReserve(100) // 返回行 + 2 行
         }
     }
 
-    private var playButton: some View {
-        let playing = vm.isAutoScrolling
-        // QCam 行为：面板展开时（未播放）播放键变灰不可点；无稿可滚时也不可用
-        let dimmed = (activePanel != nil && !playing) || (!playing && !vm.canScroll)
-        return PrompterToolButton(icon: playing ? "pause.fill" : "play.fill", id: "playToggle",
-                                  label: playing ? "暂停" : "播放", isActive: playing, dimmed: dimmed) {
-            vm.toggleAutoScroll()
+    // MARK: 「⋯ 更多」卡片
+
+    private var menuCard: some View {
+        VStack(spacing: 0) {
+            switch menu {
+            case .closed:
+                EmptyView()
+            case .root:
+                MenuRow(icon: "textformat.size", title: "显示设置", id: "menuDisplay", trailingChevron: true) {
+                    menu = .display
+                }
+                MenuRow(icon: "gauge.with.needle", title: "滚动速度", id: "menuSpeed", trailingChevron: true) {
+                    menu = .speed
+                }
+                MenuRow(icon: "rectangle.portrait.topthird.inset.filled", title: "提词器外观", id: "menuAppearance",
+                        trailingChevron: true) {
+                    menu = .appearance
+                }
+                MenuRow(icon: vm.isAutoScrolling ? "pause.fill" : "play.fill",
+                        title: vm.isAutoScrolling ? "停止自动滚动" : "自动滚动（匀速）",
+                        id: "menuAutoScroll", highlighted: vm.isAutoScrolling) {
+                    menu = .closed
+                    vm.toggleAutoScroll()
+                    vm.showToast(vm.isAutoScrolling ? "开始匀速自动滚动" : "已停止自动滚动")
+                }
+                MenuRow(icon: "arrow.down.to.line", title: "跳到结尾", id: "menuJumpEnd") {
+                    menu = .closed
+                    vm.jumpToEnd()
+                }
+                MenuRow(icon: "square.and.pencil", title: "编辑稿件", id: "menuEdit") {
+                    menu = .closed
+                    onEdit()
+                }
+                MenuRow(icon: "arrow.up.left.and.arrow.down.right", title: "提词台模式", id: "menuStage") {
+                    menu = .closed
+                    onEnterStage()
+                }
+            case .display:
+                MenuBackRow(title: "显示设置") { menu = .root }
+                panelRows(.display)
+            case .speed:
+                MenuBackRow(title: "滚动速度") { menu = .root }
+                panelRows(.speed)
+            case .appearance:
+                MenuBackRow(title: "提词器外观") { menu = .root }
+                panelRows(.teleprompter)
+            }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(width: min(max(vm.panelSize.width - 56, 300), 340))
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.60))
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
     }
 
-    private func togglePanel(_ panel: PrompterPanelKind) {
-        activePanel = (activePanel == panel) ? nil : panel
-    }
-
-    // MARK: 展开面板的三组设置行
+    // MARK: 展开的三组设置行（深色玻璃配色；id 与旧面板一致）
 
     @ViewBuilder
     private func panelRows(_ panel: PrompterPanelKind) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             switch panel {
             case .display:
                 settingRow(icon: "textformat.size", title: "字体大小",
@@ -646,7 +793,8 @@ struct TeleprompterPanel: View {
                            onMinus: { vm.setPanelHeightLevel(vm.panelHeightLevel - 1) },
                            onPlus: { vm.setPanelHeightLevel(vm.panelHeightLevel + 1) })
             case .speed:
-                settingRow(icon: "clock", title: "滚动速度",
+                // 返回行已写「滚动速度」，此行只写「档位」避免重复
+                settingRow(icon: "clock", title: "档位",
                            value: "\(vm.speedLevel)",
                            minusID: "speedMinus", plusID: "speedPlus",
                            minusDisabled: vm.speedLevel <= 1, plusDisabled: vm.speedLevel >= 30,
@@ -654,6 +802,8 @@ struct TeleprompterPanel: View {
                            onPlus: { vm.adjustSpeedLevel(1) })
             }
         }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
     private func panelHeightTitle(_ level: Int) -> String {
@@ -672,17 +822,17 @@ struct TeleprompterPanel: View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.65))
+                .foregroundStyle(Color.white.opacity(0.7))
                 .frame(width: 18)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.85))
+                .foregroundStyle(Color.white.opacity(0.9))
             Spacer(minLength: 8)
             stepButton("minus", id: minusID, label: "\(title)减小", disabled: minusDisabled, action: onMinus)
             Text(value)
                 .font(.system(size: 14, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(Color.black.opacity(0.88))
+                .foregroundStyle(Color.white.opacity(0.95))
                 .frame(width: 48)
             stepButton("plus", id: plusID, label: "\(title)增大", disabled: plusDisabled, action: onPlus)
         }
@@ -694,13 +844,13 @@ struct TeleprompterPanel: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Color.black.opacity(disabled ? 0.25 : 0.82))
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Color.white.opacity(0.88)))
-                .overlay(Circle().strokeBorder(Color.black.opacity(0.06), lineWidth: 1))
+                .foregroundStyle(Color.white.opacity(disabled ? 0.28 : 0.92))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableControlStyle())
         .disabled(disabled)
         .accessibilityIdentifier(id)
         .accessibilityLabel(label)
@@ -711,11 +861,11 @@ struct TeleprompterPanel: View {
         HStack(spacing: 8) {
             Image(systemName: "text.alignleft")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.65))
+                .foregroundStyle(Color.white.opacity(0.7))
                 .frame(width: 18)
             Text("对齐")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.85))
+                .foregroundStyle(Color.white.opacity(0.9))
             Spacer(minLength: 8)
             HStack(spacing: 2) {
                 alignButton(.left, icon: "text.alignleft", id: "alignLeft", label: "左对齐")
@@ -723,7 +873,7 @@ struct TeleprompterPanel: View {
                 alignButton(.right, icon: "text.alignright", id: "alignRight", label: "右对齐")
             }
             .padding(3)
-            .background(Capsule().fill(Color.white.opacity(0.88)))
+            .background(Capsule().fill(Color.white.opacity(0.14)))
         }
         .frame(height: 38)
     }
@@ -735,7 +885,7 @@ struct TeleprompterPanel: View {
         } label: {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(selected ? Color.white : Color.black.opacity(0.65))
+                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.65))
                 .frame(width: 34, height: 30)
                 .background(Circle().fill(selected ? PrompterPalette.accentRed : Color.clear))
                 .contentShape(Rectangle())

@@ -81,15 +81,26 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(2)
         attach("J3_跟读开启")
 
-        // 胶囊：下一句 ×2
-        let down = app.buttons["jumpDown"].firstMatch
-        down.tap(); sleep(1)
-        down.tap(); sleep(1)
-        attach("J3_下一句两次")
+        // V0.0.045：跳到结尾收进「⋯ 更多」菜单
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        more.tap()
+        sleep(1)
+        attach("J3_更多菜单")
+        let jumpEnd = app.buttons["menuJumpEnd"].firstMatch
+        XCTAssertTrue(jumpEnd.waitForExistence(timeout: 3), "更多菜单里没有跳到结尾")
+        jumpEnd.tap()
+        sleep(1)
+        attach("J3_跳到结尾")
+        more.tap(); sleep(1)
+        app.buttons["menuJumpEnd"].firstMatch.tap()
+        sleep(1)
 
-        // Phase 2：字号 −/＋ 在「显示设置」面板内——先点 8 键工具条的「大小」展开
-        let ds = app.buttons["displaySettings"].firstMatch
-        ds.tap()
+        // 字号 −/＋ 在「⋯ 更多 → 显示设置」内
+        more.tap(); sleep(1)
+        let display = app.buttons["menuDisplay"].firstMatch
+        XCTAssertTrue(display.waitForExistence(timeout: 3), "更多菜单里没有显示设置")
+        display.tap()
         sleep(1)
         attach("J3_显示设置面板")
 
@@ -105,10 +116,12 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(1)
         attach("J3_字号减回")
 
-        ds.tap() // 收起显示设置面板
+        app.buttons["menuBack"].firstMatch.tap() // 返回更多主菜单
+        sleep(1)
+        more.tap() // 收起菜单
         sleep(1)
 
-        // 「重置」键已移除，由「跳到开头」承担
+        // 「回到开头」在主控胶囊左侧（菜单展开时也可点）
         let reset = app.buttons["jumpUp"].firstMatch
         reset.tap()
         sleep(1)
@@ -200,7 +213,10 @@ final class DeviceReviewUITests: XCTestCase {
 
         print("[J6] 初始: \(readLabel())")
 
-        app.buttons["jumpDown"].firstMatch.tap()
+        // V0.0.045：「跳到结尾」在「⋯ 更多」菜单里
+        app.buttons["moreButton"].firstMatch.tap()
+        sleep(1)
+        app.buttons["menuJumpEnd"].firstMatch.tap()
         sleep(2)
         print("[J6] 点末尾后: \(readLabel())")
 
@@ -208,23 +224,25 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(2)
         print("[J6] 点开头后: \(readLabel())")
 
-        // Phase 2：8 键工具条不再有独立「重置」键，由「跳到开头」（jumpUp）承担
+        // 「重置」语义仍由主控胶囊左侧的「回到开头」（jumpUp）承担
         app.buttons["jumpUp"].firstMatch.tap()
         sleep(2)
         print("[J6] 再点开头(原重置)后: \(readLabel())")
     }
 
-    /// 审查 5：录制流程（0.031 录制键无标识，用底部中心坐标点击；录 12 秒 → 停止 → 验证保存提示）
+    /// 审查 5：录制流程（V0.0.045 起录制键有稳定标识 recordButton；录 12 秒 → 停止 → 验证保存提示）
     func testJ5_RecordFlow() {
         let prompterTab = app.tabBars.buttons["提词"].firstMatch
         _ = prompterTab.waitForExistence(timeout: 8)
         prompterTab.tap()
         waitForReady()
-        let recCoord = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
-        recCoord.tap()
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
+        rec.tap()
         sleep(12)
         attach("J5_录制中12秒")
-        recCoord.tap() // 再点 = 停止保存
+        XCTAssertTrue(app.buttons["recordPause"].firstMatch.exists, "录制中应出现暂停键")
+        rec.tap() // 同一位置再点 = 停止保存（录制中仍是 recordButton）
         sleep(2)
         attach("J5_录制停止后")
         let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '存入相册'")).firstMatch
@@ -239,21 +257,27 @@ final class DeviceReviewUITests: XCTestCase {
         waitForReady()
         sleep(1)
 
-        // 1) 播放键：匀速自动滚动 → offset 增大；再点暂停 → 停住
-        let play = app.buttons["playToggle"].firstMatch
-        XCTAssertTrue(play.waitForExistence(timeout: 5), "播放键不存在")
-        play.tap()
+        // 1) 自动滚动（V0.0.045：原播放键收进「⋯ 更多 → 自动滚动」）：匀速滚动 → offset 增大；再点停止 → 停住
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        more.tap()
+        sleep(1)
+        attach("J7_更多菜单")
+        app.buttons["menuAutoScroll"].firstMatch.tap()
         sleep(2)
-        print("[J7] 播放 2s 后: \(readLabel())")
-        attach("J7_播放中")
-        play.tap()
+        print("[J7] 自动滚动 2s 后: \(readLabel())")
+        attach("J7_自动滚动中")
+        more.tap()
+        sleep(1)
+        app.buttons["menuAutoScroll"].firstMatch.tap() // 停止自动滚动
         sleep(1)
         let afterPause = readLabel()
         sleep(1)
-        print("[J7] 暂停后: \(afterPause) → 1s后: \(readLabel())")
+        print("[J7] 停止自动滚动后: \(afterPause) → 1s后: \(readLabel())")
 
-        // 2) 滚动速度面板（− 13 ＋）
-        app.buttons["speedButton"].firstMatch.tap()
+        // 2) 滚动速度面板（− 13 ＋）：⋯ 更多 → 滚动速度
+        more.tap(); sleep(1)
+        app.buttons["menuSpeed"].firstMatch.tap()
         sleep(1)
         attach("J7_滚动速度面板")
         let speedPlus = app.buttons["speedPlus"].firstMatch
@@ -266,18 +290,24 @@ final class DeviceReviewUITests: XCTestCase {
         } else {
             print("[J7] speedPlus 不存在")
         }
-        app.buttons["speedButton"].firstMatch.tap() // 收起面板
+        app.buttons["menuBack"].firstMatch.tap() // 回主菜单
+        sleep(1)
+        more.tap() // 收起菜单
         sleep(1)
 
-        // 3) 提词器面板（不透明度 / 高度）
-        app.buttons["teleprompterPanel"].firstMatch.tap()
+        // 3) 提词器外观（不透明度 / 高度）：⋯ 更多 → 提词器外观
+        more.tap(); sleep(1)
+        app.buttons["menuAppearance"].firstMatch.tap()
         sleep(1)
-        attach("J7_提词器面板")
-        app.buttons["teleprompterPanel"].firstMatch.tap()
+        attach("J7_提词器外观面板")
+        app.buttons["menuBack"].firstMatch.tap()
+        sleep(1)
+        more.tap()
         sleep(1)
 
         // 4) 提词台模式：进入 → 截图 → 收起
-        app.buttons["stageMode"].firstMatch.tap()
+        more.tap(); sleep(1)
+        app.buttons["menuStage"].firstMatch.tap()
         sleep(2)
         attach("J7_提词台模式")
         let close = app.buttons["stageClose"].firstMatch
@@ -285,7 +315,7 @@ final class DeviceReviewUITests: XCTestCase {
         close.tap()
         sleep(2)
         attach("J7_退出提词台")
-        XCTAssertTrue(app.buttons["playToggle"].firstMatch.waitForExistence(timeout: 5), "退出提词台应回到主界面")
+        XCTAssertTrue(app.buttons["moreButton"].firstMatch.waitForExistence(timeout: 5), "退出提词台应回到主界面")
     }
 
     /// 审查 8（Phase 4）：设置接线——设置页改动即时生效（柔缓度/锚点/镜像）+ 隐私文案 + 恢复默认
