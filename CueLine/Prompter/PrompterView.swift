@@ -116,6 +116,8 @@ struct PrompterView: View {
     @AppStorage("textMargin") private var storedTextMargin = 0.10
     @AppStorage("textAlign") private var storedTextAlign = "left"
     @AppStorage("autoSpeed") private var storedAutoSpeed = 78.0
+    @AppStorage("featherFraction") private var storedFeatherFraction = 0.13
+    @AppStorage("readLineFraction") private var storedReadLineFraction = 0.56
     @AppStorage("panelOpacity") private var storedPanelOpacity = 0.80
     @AppStorage("panelHeightLevel") private var storedPanelHeightLevel = 2
     @AppStorage("panelTopOffset") private var storedPanelTopOffset = 0.0
@@ -129,6 +131,72 @@ struct PrompterView: View {
     @State private var skipAutoVoiceOnReturn = false // 从提词台返回时不再自动开跟读（尊重用户在台内关掉的选择）
 
     var body: some View {
+        // 主体拆成 baseContent + 用一份设置快照 onChange（而不是十多个 onChange 链）：
+        // 表达式太长 Swift 类型检查会超时（编译报错），拆开各自独立推断
+        baseContent
+            // 稿件被编辑保存后自动刷新内容
+            .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
+            // 设置页 / 面板共用的 @AppStorage 键：外部改动（如设置页滑杆、预设、镜像）同步到当前 VM
+            .onChange(of: settingsSnapshot) { old, new in applySettingsChange(from: old, to: new) }
+            .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
+            .onDisappear {
+                vm?.stopTicking()
+                vm?.stopVoice()
+            }
+        // 系统状态栏在 RootView 统一隐藏（tab == 1，提词页）；此处自绘顶部状态行（QCam 同款）
+    }
+
+    /// 设置页 / 面板共用的 @AppStorage 键快照：任一变化触发 applySettingsChange
+    private struct SettingsSnapshot: Equatable {
+        var fontSize: Double
+        var lineHeightRatio: Double
+        var textMargin: Double
+        var textAlign: String
+        var autoSpeed: Double
+        var featherFraction: Double
+        var readLineFraction: Double
+        var panelOpacity: Double
+        var panelHeightLevel: Int
+        var followPreset: String
+        var mirrorH: Bool
+        var mirrorV: Bool
+    }
+
+    private var settingsSnapshot: SettingsSnapshot {
+        SettingsSnapshot(
+            fontSize: storedFontSize,
+            lineHeightRatio: storedLineHeightRatio,
+            textMargin: storedTextMargin,
+            textAlign: storedTextAlign,
+            autoSpeed: storedAutoSpeed,
+            featherFraction: storedFeatherFraction,
+            readLineFraction: storedReadLineFraction,
+            panelOpacity: storedPanelOpacity,
+            panelHeightLevel: storedPanelHeightLevel,
+            followPreset: followPreset,
+            mirrorH: mirrorH,
+            mirrorV: mirrorV
+        )
+    }
+
+    /// 设置改动即时生效：只把发生变化的项同步给当前 VM
+    private func applySettingsChange(from old: SettingsSnapshot, to new: SettingsSnapshot) {
+        guard let vm else { return }
+        if new.fontSize != old.fontSize { vm.setFontSize(CGFloat(new.fontSize)) }
+        if new.lineHeightRatio != old.lineHeightRatio { vm.setLineHeightRatio(CGFloat(new.lineHeightRatio)) }
+        if new.textMargin != old.textMargin { vm.setTextMargin(CGFloat(new.textMargin)) }
+        if new.textAlign != old.textAlign { vm.setTextAlign(TextAlign(rawValue: new.textAlign) ?? .left) }
+        if new.autoSpeed != old.autoSpeed { vm.setAutoSpeed(CGFloat(new.autoSpeed)) }
+        if new.featherFraction != old.featherFraction { vm.setFeatherFraction(CGFloat(new.featherFraction)) }
+        if new.readLineFraction != old.readLineFraction { vm.setReadLineFraction(CGFloat(new.readLineFraction)) }
+        if new.panelOpacity != old.panelOpacity { vm.setPanelOpacity(CGFloat(new.panelOpacity)) }
+        if new.panelHeightLevel != old.panelHeightLevel { vm.setPanelHeightLevel(new.panelHeightLevel) }
+        if new.followPreset != old.followPreset { vm.changePreset(new.followPreset) }
+        if new.mirrorH != old.mirrorH { vm.mirrorH = new.mirrorH }
+        if new.mirrorV != old.mirrorV { vm.mirrorV = new.mirrorV }
+    }
+
+    private var baseContent: some View {
         // 注意用 ZStack 而不是 Group：Group 会把 .onDisappear 透传给条件分支，
         // 导致「普通提词页 ↔ 提词台模式」切换时误触发 onDisappear 把语音/帧驱动停掉。
         ZStack {
@@ -145,22 +213,6 @@ struct PrompterView: View {
                 Color.black.onAppear { makeViewModel() }
             }
         }
-        // 稿件被编辑保存后自动刷新内容
-        .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
-        // 设置页 / 面板共用的 @AppStorage 键：外部改动（如设置页滑杆）同步到当前 VM
-        .onChange(of: storedFontSize) { _, v in vm?.setFontSize(CGFloat(v)) }
-        .onChange(of: storedLineHeightRatio) { _, v in vm?.setLineHeightRatio(CGFloat(v)) }
-        .onChange(of: storedTextMargin) { _, v in vm?.setTextMargin(CGFloat(v)) }
-        .onChange(of: storedTextAlign) { _, v in vm?.setTextAlign(TextAlign(rawValue: v) ?? .left) }
-        .onChange(of: storedAutoSpeed) { _, v in vm?.setAutoSpeed(CGFloat(v)) }
-        .onChange(of: storedPanelOpacity) { _, v in vm?.setPanelOpacity(CGFloat(v)) }
-        .onChange(of: storedPanelHeightLevel) { _, v in vm?.setPanelHeightLevel(v) }
-        .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
-        .onDisappear {
-            vm?.stopTicking()
-            vm?.stopVoice()
-        }
-        // 系统状态栏在 RootView 统一隐藏（tab == 1，提词页）；此处自绘顶部状态行（QCam 同款）
     }
 
     private func makeViewModel() {
@@ -178,6 +230,8 @@ struct PrompterView: View {
         model.textMargin = CGFloat(storedTextMargin)
         model.textAlign = TextAlign(rawValue: storedTextAlign) ?? .left
         model.autoSpeed = CGFloat(storedAutoSpeed)
+        model.setFeatherFraction(CGFloat(storedFeatherFraction))
+        model.setReadLineFraction(CGFloat(storedReadLineFraction))
         model.panelOpacity = CGFloat(storedPanelOpacity)
         model.panelHeightLevel = storedPanelHeightLevel
         model.panelTopOffset = CGFloat(storedPanelTopOffset)
@@ -257,17 +311,17 @@ struct PrompterView: View {
     }
 
     private func recordingElapsed(_ now: Date) -> String {
-        guard let start = camera.recordingStartDate else { return "00:00" }
-        let sec = Int(now.timeIntervalSince(start))
+        guard camera.isRecording else { return "00:00" }
+        // 已录时长扣除暂停区间（暂停时数字冻结）
+        let sec = Int(camera.elapsed(now: now))
         return String(format: "%02d:%02d", sec / 60, sec % 60)
     }
 
-    /// 状态消息：语音准备中 > 引擎 > 相机 > 模型预热（单行）
+    /// 状态消息：语音准备中 > 引擎 > 相机（单行）
     private func statusNotice(_ vm: PrompterViewModel) -> String? {
         if vm.isVoicePreparing { return "正在准备语音识别…" }
         if !vm.statusMessage.isEmpty { return vm.statusMessage }
         if !camera.statusText.isEmpty { return camera.statusText }
-        if !VoiceModelPreheater.shared.statusText.isEmpty { return VoiceModelPreheater.shared.statusText }
         return nil
     }
 
@@ -292,7 +346,7 @@ struct PrompterView: View {
         }
     }
 
-    // MARK: 提词区（全屏坐标：相机 + 浮窗 + 顶部状态行 + 诊断）
+    // MARK: 提词区（全屏坐标：相机 + 浮窗 + 顶部状态行）
 
     private func teleprompterArea(_ vm: PrompterViewModel) -> some View {
         GeometryReader { geo in
@@ -311,14 +365,6 @@ struct PrompterView: View {
                     isStageMode = true
                 })
                 .offset(x: vm.panelLeadingPadding, y: vm.panelTopPadding)
-
-                // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
-                if vm.showDiagnostics {
-                    DiagnosticsPanel(vm: vm)
-                        .frame(width: geo.size.width - 40)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.85)))
-                        .position(x: geo.size.width / 2, y: geo.size.height * 0.78)
-                }
             }
             .scaleEffect(x: vm.mirrorH ? -1 : 1, y: vm.mirrorV ? -1 : 1)
             .overlay(alignment: .top) {
@@ -334,7 +380,6 @@ struct PrompterView: View {
                     // 跟读固定常驻：进入提词页即自动开启，无需手动点
                     vm.startVoice()
                 }
-                VoiceModelPreheater.shared.preheatIfNeeded()
                 #if DEBUG
                 VoiceTestHarness.autoStartIfNeeded(vm)
                 VoiceTestHarness.autoRecordIfNeeded(camera, vm: vm)
@@ -701,35 +746,5 @@ struct TeleprompterPanel: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
         .accessibilityLabel(label)
-    }
-}
-
-// MARK: - 诊断面板（F-11：悬浮层，不挤动布局）
-
-struct DiagnosticsPanel: View {
-    let vm: PrompterViewModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if let d = vm.diagnostics {
-                Text("游标 \(d.cursor)/\(d.scriptTokenCount) · 第 \(vm.lineOfCursor + 1) 行 · \(d.state.rawValue)")
-                    .font(.system(.caption2, design: .monospaced))
-                Text("匹配质量 \(String(format: "%.2f", d.lastAvgScore)) · 占比 \(String(format: "%.0f%%", d.lastMatchedRatio * 100)) · 滞后 \(String(format: "%.0f", d.lagMs))ms · \(d.silent ? "静音" : "有声")")
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Text("识别增量：\(d.lastDeltaRaw.isEmpty ? "—" : d.lastDeltaRaw)")
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.cyan)
-                    .lineLimit(2)
-                if !d.events.isEmpty {
-                    Text(d.events.suffix(3).map { "\($0.kind.rawValue)\($0.from)→\($0.to)" }.joined(separator: " · "))
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
