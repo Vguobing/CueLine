@@ -1,0 +1,269 @@
+import SwiftUI
+import UIKit
+import CoreText
+
+/// 提词画布（Phase 1 丝滑引擎）：
+/// - `UIScrollView` 原生跟手拖动 + 惯性 + 回弹（替代 SwiftUI DragGesture，无 8pt 死区、松手不瞬移）
+/// - CoreText 直接绘制可见行（替代 SwiftUI Text 每帧重建）
+/// - CAGradientLayer 渐变遮罩：上下双向渐隐
+/// - 跟读/吸附的逐帧位移由 `PrompterViewModel` 的 CADisplayLink 驱动（60/120Hz）
+@MainActor
+final class PrompterCanvasView: UIScrollView, UIScrollViewDelegate {
+
+    /// 一次渲染所需的全部状态（VM 按「签名变化」推送，不是每帧推）
+    struct RenderState: Equatable {
+        var lineTexts: [String]
+        var font: UIFont
+        var lineHeight: CGFloat
+        var cursorLine: Int
+        var showBar: Bool
+        /// 行号 < readBoundary 视为已读（灰色）
+        var readBoundary: Int
+    }
+
+    // 回调给 ViewModel
+    var onUserInteractionBegan: (() -> Void)?
+    var onUserScrollSettled: ((CGFloat) -> Void)?
+    var onOffsetChanged: ((CGFloat) -> Void)?
+
+    private let canvas = CanvasContentView()
+    private let fadeMask = CAGradientLayer()
+    private var userDragging = false
+    private var userDecelerating = false
+    private var contentLineCount = 0
+    private var contentLineHeight: CGFloat = 44
+
+    /// 用户手指是否正在控制滚动（拖动 / 惯性滑行中 / 手指按着）
+    var isUserInteracting: Bool { userDragging || userDecelerating || isTracking }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configure()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func configure() {
+        backgroundColor = .clear
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        bounces = true
+        alwaysBounceVertical = true
+        alwaysBounceHorizontal = false
+        scrollsToTop = false
+        contentInsetAdjustmentBehavior = .never
+        isDirectionalLockEnabled = true
+        delegate = self
+        addSubview(canvas)
+
+        // 上下双向渐隐（顶部 7.5%，底部 20%）
+        fadeMask.startPoint = CGPoint(x: 0, y: 0)
+        fadeMask.endPoint = CGPoint(x: 0, y: 1)
+        fadeMask.colors = [
+            UIColor.clear.cgColor,
+            UIColor.black.cgColor,
+            UIColor.black.cgColor,
+            UIColor.clear.cgColor,
+        ]
+        fadeMask.locations = [0.0, 0.075, 0.80, 1.0]
+        layer.mask = fadeMask
+
+        isAccessibilityElement = true
+        accessibilityIdentifier = "cueCanvas"
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fadeMask.frame = bounds
+        CATransaction.commit()
+        layoutContent()
+    }
+
+    private func layoutContent() {
+        let width = max(bounds.width, 1)
+        let height = max(CGFloat(contentLineCount) * contentLineHeight, 1)
+        let size = CGSize(width: width, height: height)
+        if contentSize != size { contentSize = size }
+        if canvas.frame.size != size { canvas.frame = CGRect(origin: .zero, size: size) }
+    }
+
+    /// VM 推送渲染状态（行文本 / 字号 / 行高 / 游标行 / 高亮条显隐 / 已读分界）
+    func apply(_ state: RenderState) {
+        let layoutChanged = canvas.state == nil
+            || canvas.state?.lineTexts != state.lineTexts
+            || canvas.state?.font != state.font
+            || canvas.state?.lineHeight != state.lineHeight
+        contentLineCount = state.lineTexts.count
+        contentLineHeight = state.lineHeight
+        canvas.update(state: state)
+        if layoutChanged {
+            layoutContent()
+            setNeedsLayout()
+        }
+    }
+
+    /// 物理引擎落位（跟读动画 / 跳转吸附）。仅当偏移真的不同才写，避免无谓重绘。
+    func setOffset(_ offset: CGFloat) {
+        if abs(contentOffset.y - offset) > 0.01 {
+            setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+        }
+    }
+
+    // MARK: - UIScrollViewDelegate
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        userDragging = true
+        onUserInteractionBegan?()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onOffsetChanged?(scrollView.contentOffset.y)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        userDragging = false
+        if decelerate {
+            userDecelerating = true
+        } else {
+            userDecelerating = false
+            onUserScrollSettled?(scrollView.contentOffset.y)
+        }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        userDecelerating = false
+        onUserScrollSettled?(scrollView.contentOffset.y)
+    }
+}
+
+// MARK: - 内容视图（CoreText 绘制）
+
+/// 只画可见区域的行：白（未读）/ 灰（已读）/ 黑（锚点行压米金底）
+private final class CanvasContentView: UIView {
+    var state: PrompterCanvasView.RenderState?
+    private var cache: [Int: [Int: CTLine]] = [:]   // 行号 → 颜色变体(0白 1灰 2黑) → CTLine
+    private var ctFont: CTFont?
+    private static let anchorColor = UIColor(red: 0.85, green: 0.73, blue: 0.55, alpha: 0.85)
+    private static let readColor = UIColor(white: 0.66, alpha: 1)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        clipsToBounds = true
+        contentMode = .redraw
+        isUserInteractionEnabled = false
+        layer.allowsEdgeAntialiasing = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(state: PrompterCanvasView.RenderState) {
+        let layoutChanged = self.state?.lineTexts != state.lineTexts
+            || self.state?.font != state.font
+            || self.state?.lineHeight != state.lineHeight
+        self.state = state
+        if layoutChanged {
+            cache.removeAll(keepingCapacity: true)
+            ctFont = CTFontCreateWithName(state.font.fontName as CFString, state.font.pointSize, nil)
+        }
+        setNeedsDisplay()
+    }
+
+    private func line(at index: Int, variant: Int) -> CTLine? {
+        if let cached = cache[index]?[variant] { return cached }
+        guard let state, index >= 0, index < state.lineTexts.count, let ctFont else { return nil }
+        let color: UIColor
+        switch variant {
+        case 2: color = .black
+        case 1: color = Self.readColor
+        default: color = .white
+        }
+        let attrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): ctFont,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor,
+        ]
+        let attr = NSAttributedString(string: state.lineTexts[index], attributes: attrs)
+        let line = CTLineCreateWithAttributedString(attr)
+        cache[index, default: [:]][variant] = line
+        return line
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let state, let ctx = UIGraphicsGetCurrentContext(),
+              !state.lineTexts.isEmpty, state.lineHeight > 0 else { return }
+        let lh = state.lineHeight
+
+        // ① 米金锚点条（等待/未跟读时压在当前行）
+        if state.showBar, state.cursorLine >= 0, state.cursorLine < state.lineTexts.count {
+            let barRect = CGRect(
+                x: 4,
+                y: CGFloat(state.cursorLine) * lh + lh * 0.14,
+                width: max(1, bounds.width - 8),
+                height: lh * 0.72
+            )
+            Self.anchorColor.setFill()
+            UIBezierPath(roundedRect: barRect, cornerRadius: 8).fill()
+        }
+
+        // ② 只画可见行（±1 行余量）
+        let first = max(0, Int(rect.minY / lh) - 1)
+        let last = min(state.lineTexts.count - 1, Int(rect.maxY / lh) + 1)
+        guard first <= last else { return }
+
+        let ascent = state.font.ascender
+        let descent = -state.font.descender
+        let leftPad: CGFloat = 12
+        let available = max(1, bounds.width - leftPad * 2)
+
+        for i in first...last {
+            let variant: Int
+            if state.showBar && i == state.cursorLine {
+                variant = 2
+            } else if i < state.readBoundary {
+                variant = 1
+            } else {
+                variant = 0
+            }
+            guard let line = line(at: i, variant: variant) else { continue }
+            let baseline = CGFloat(i) * lh + (lh - (ascent + descent)) / 2 + ascent
+            let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+
+            ctx.textMatrix = .identity
+            if lineWidth > available {
+                // 超宽行轻微缩字兜底（对齐旧 SwiftUI minimumScaleFactor 0.85）
+                let scale = max(0.85, available / lineWidth)
+                ctx.saveGState()
+                ctx.translateBy(x: leftPad, y: baseline)
+                ctx.scaleBy(x: scale, y: scale)
+                ctx.textPosition = .zero
+                CTLineDraw(line, ctx)
+                ctx.restoreGState()
+            } else {
+                ctx.textPosition = CGPoint(x: leftPad, y: baseline)
+                CTLineDraw(line, ctx)
+            }
+        }
+    }
+}
+
+// MARK: - SwiftUI 包装
+
+/// SwiftUI 包装：提词画布（状态由 VM 的显示链接主动推送，updateUIView 不需要做事）
+struct PrompterCanvasRepresentable: UIViewRepresentable {
+    let vm: PrompterViewModel
+
+    func makeUIView(context: Context) -> PrompterCanvasView {
+        let view = PrompterCanvasView()
+        vm.attachCanvas(view)
+        return view
+    }
+
+    func updateUIView(_ uiView: PrompterCanvasView, context: Context) {}
+}

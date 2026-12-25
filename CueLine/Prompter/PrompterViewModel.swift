@@ -19,18 +19,33 @@ final class PrompterViewModel {
     let script: ScriptItem
     private(set) var scriptIndex: ScriptIndex
     private(set) var engine: FollowEngine
-    private(set) var scroller = ScrollController()
     private var backend: SpeechBackend?
     private var lastCumulative = ""
-    /// 响应式滚动偏移：ScrollController 非 @Observable，其 offset 变化不触发重绘，
-    /// 这里桥接一份可观察的镜像，视图绑定它（替代 TimelineView 每帧轮询重建）。
+    /// 滚动偏移镜像（诊断 / UI 测试探针用；SwiftUI 视图不再读它，避免每帧重绘）
     var scrollOffset: CGFloat = 0
-    /// 滚动驱动定时器：替代 TimelineView(.periodic)（其每 16ms 重建 content 会打断拖动手势）
-    private var tickTimer: Timer?
+    /// 画布（UIKit，UIScrollView 原生手势）——由 attachCanvas 注入
+    private weak var canvas: PrompterCanvasView?
+    /// Phase 1 丝滑引擎：临界阻尼弹簧（跟读 / 跳转吸附共用）
+    private var physics = FollowSpring(omega: 20)
+    /// 跳转 / 松手吸附时的目标（nil = 跟读连续目标）
+    private var snapTarget: CGFloat?
+    /// 帧驱动：CADisplayLink（60/120Hz，替代 30fps Timer）
+    private var displayLink: CADisplayLink?
     /// 稿子拼音键数组（FollowMatcher 对齐用，init/reload 时算一次）
     private var scriptKeys: [String] = []
     /// 手动跳转后的保持期：期间跟读不推进（防止「回到开头」被声源立即拉回）
     private var holdUntil: Date?
+    /// 画布渲染签名（变化才推送，避免每帧重建）
+    private var layoutRevision = 0
+    private var lastCanvasSignature = CanvasSignature()
+    private var lastProbeLabel = ""
+    private struct CanvasSignature: Equatable {
+        var layoutRev = -1
+        var cursorLine = -1
+        var showBar = true
+        var readBoundary = -1
+        var running = false
+    }
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -72,7 +87,7 @@ final class PrompterViewModel {
 
     // MARK: 布局参数（设置页可调）
     var fontSize: CGFloat = 30
-    var readLineFraction: CGFloat = 0.40   // READ 线在视口的位置
+    var readLineFraction: CGFloat = 0.56   // 锚点行在画布高度的位置（QCam 实测 ≈56%）
     var featherFraction: CGFloat = 0.13    // FEATHER 区高度比例
     var autoSpeed: CGFloat = 60            // 固定速度模式 pt/s
     var mirrorH = false
@@ -117,18 +132,14 @@ final class PrompterViewModel {
             panelPlaced = true
         }
         rebuildBreakResult()
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
-        lastTickDate = nil
+        pinOffsetToTarget()
     }
 
     /// 字号即时调整（工具胶囊 +/- 按钮）
     func setFontSize(_ size: CGFloat) {
         fontSize = max(18, min(44, size))
         rebuildBreakResult()
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
-        lastTickDate = nil
+        pinOffsetToTarget()
     }
 
     /// 拖把手移动浮窗（只上下移动，左右固定居中）
@@ -145,119 +156,163 @@ final class PrompterViewModel {
     func applyFontSize() {
         guard viewportSize != .zero else { return }
         rebuildBreakResult()
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
-        lastTickDate = nil
+        pinOffsetToTarget()
     }
 
     private func rebuildBreakResult() {
         let font = UIFont.systemFont(ofSize: fontSize)
         breakResult = LineBreaker.breakLines(script: scriptIndex, font: font,
                                              maxWidth: max(1, panelSize.width - 32))
+        layoutRevision += 1
     }
 
     func changePreset(_ preset: String) {
         engine.params = TuningParams.preset(named: preset)
     }
 
+    /// 画布可见高度（面板高 − 把手 16 − 底部薄边 8）
+    var canvasHeight: CGFloat { panelSize.height - 16 - 8 }
+
     func maxOffset() -> CGFloat {
         // 标准滚动：文字总高减可见高，能滚到「最后一行在框底」（看到结尾）
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
-        let visibleHeight = panelSize.height - 16 - 8
-        return max(0, CGFloat(br.lines.count) * lineHeight - visibleHeight)
+        return max(0, CGFloat(br.lines.count) * lineHeight - canvasHeight)
     }
 
-    /// 当前阅读行在浮窗内的锚点位置（框中间偏上，眼神不上下扫；全 App 唯一口径）
-    func readLineOffset() -> CGFloat { panelSize.height * 0.4 }
+    /// 当前阅读行在画布内的锚点位置（QCam 实测 ≈ 画布高 56%；全 App 唯一口径）
+    func readLineOffset() -> CGFloat { canvasHeight * readLineFraction }
 
-    /// 游标 → 滚动目标：让当前阅读行顶部停在 readLineOffset 锚点（开头时 clamp 0，第一行贴顶）
+    /// 游标所在行（连续目标 / 离散目标共用）
+    private func cursorLineIndex() -> Int {
+        guard let br = breakResult, !br.lines.isEmpty, !scriptIndex.tokens.isEmpty, engine.cursor > 0 else { return 0 }
+        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
+        return br.lineOfToken[tokenIdx]
+    }
+
+    /// 游标 → 滚动目标（离散）：让当前阅读行顶部停在锚点（开头 clamp 0，第一行贴顶）
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
-        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
-        let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        return max(0, CGFloat(line) * lineHeight - readLineOffset())
+        return ScrollTarget.anchorOffset(line: cursorLineIndex(), lineHeight: lineHeight,
+                                         anchorY: readLineOffset(), maxOffset: maxOffset())
     }
 
-    // MARK: - 每帧驱动（Timer 调用，替代 TimelineView）
+    /// 游标 → 滚动目标（连续，Phase 1 丝滑引擎）：行号 + 行内进度 → 偏移。
+    /// 游标在行内每前进一个字，滚动目标就连续前移一点（不再一行一跳）。
+    func continuousTargetOffset() -> CGFloat {
+        guard let br = breakResult, !br.lines.isEmpty, !scriptIndex.tokens.isEmpty else { return 0 }
+        let cursor = engine.cursor
+        guard cursor > 0 else { return 0 }
+        let t = min(cursor - 1, scriptIndex.tokens.count - 1)
+        let line = br.lineOfToken[t]
+        let first = br.lines[line].first ?? 0
+        let last = br.lines[line].last ?? first
+        let span = max(1, last - first + 1)
+        let progress = CGFloat(t - first + 1) / CGFloat(span)
+        return ScrollTarget.continuousOffset(line: line, progress: progress, lineHeight: lineHeight,
+                                             anchorY: readLineOffset(), maxOffset: maxOffset())
+    }
 
-    /// 启动滚动驱动定时器（60fps）。替代 TimelineView(.periodic)：
-    /// TimelineView 每 16ms 重建 content 会打断拖动手势（滑动失灵的根因）。
+    // MARK: - 每帧驱动（CADisplayLink，60/120Hz）
+
+    /// 启动帧驱动（CADisplayLink，ProMotion 上跑 120Hz）。
+    /// 每帧只做：同步渲染签名（变了才推）→ 物理迭代 → 写画布 offset。
+    /// SwiftUI 视图不再每帧重算（画布是 UIKit）。
     func startTicking() {
-        guard tickTimer == nil else { return }
-        // 30fps 足够平滑；Timer 在 RunLoop.main，闭包即主线程，直接同步 tick，
-        // 不再每帧创建 Task（Task 累积会拖垮主线程导致卡死）
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.tick(now: Date())
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        tickTimer = timer
+        guard displayLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(handleFrame(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+        lastTickDate = nil
     }
 
     func stopTicking() {
-        tickTimer?.invalidate()
-        tickTimer = nil
+        displayLink?.invalidate()
+        displayLink = nil
     }
 
-    /// 把 ScrollController 的 offset 桥接为可观察的 scrollOffset（驱动视图重绘）
-    private func syncScrollOffset() {
-        if scrollOffset != scroller.offset {
-            scrollOffset = scroller.offset
+    @objc private nonisolated func handleFrame(_ link: CADisplayLink) {
+        MainActor.assumeIsolated {
+            self.tick(now: Date())
         }
     }
 
     func tick(now: Date) {
         guard breakResult != nil, viewportSize != .zero else { return }
-        // 用户手指拖动期间不得被自动滚动拉回（否则手一滑就弹回，看起来「滑不动」）
-        guard !scroller.isHeldByUser else { return }
-        let target = targetOffset()
-        let maxOff = maxOffset()
+        syncCanvasRenderState()
 
-        switch mode {
-        case .voice where isRunning:
-            let dt = scrollerTickDelta(now: now)
-            scroller.voiceTrackingTick(target: target, dt: dt, maxOffset: maxOff,
-                                       featherFraction: featherFraction,
-                                       maxVelocity: 260, minVelocity: 40)
-        case .fixed where isRunning:
-            let delta = scroller.advance(now: now, speed: Double(autoSpeed))
-            scroller.apply(delta: delta, maxOffset: maxOff)
-            // 固定速度也推进游标（共用同一游标）
-            syncCursorFromOffset()
-        default:
-            break
+        let interacting = canvas?.isUserInteracting ?? false
+        if !interacting {
+            let maxOff = maxOffset()
+            switch mode {
+            case .voice where isRunning || snapTarget != nil:
+                let target = snapTarget ?? continuousTargetOffset()
+                let dt = frameDelta(now: now)
+                physics.step(to: target, dt: dt, maxOffset: maxOff)
+                presentOffset(physics.offset)
+                if snapTarget != nil, physics.isSettled(at: target) {
+                    snapTarget = nil
+                }
+            case .fixed where isRunning:
+                let dt = frameDelta(now: now)
+                let next = ScrollTarget.clamp(physics.offset + autoSpeed * CGFloat(dt), maxOffset: maxOff)
+                physics.reset(offset: next)
+                presentOffset(next)
+                // 固定速度也推进游标（共用同一游标）
+                syncCursorFromOffset()
+            default:
+                break
+            }
         }
-        syncStateForUI()
-        syncScrollOffset()
 
-        // 端到端验证日志：每秒一帧「游标 + 滚动偏移」，断言两者都在推进
+        // 诊断快照与状态 1Hz 更新（不再每帧加锁复制事件，减负）
         if now.timeIntervalSince(lastVerifyLog) >= 1 {
             lastVerifyLog = now
-            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) readLine=\(Int(readLineOffset())) panelH=\(Int(panelSize.height)) lh=\(Int(lineHeight)) state=\(state.rawValue) running=\(isRunning)")
+            syncStateForUI()
+            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scrollOffset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(snapTarget ?? continuousTargetOffset())) readLine=\(Int(readLineOffset())) panelH=\(Int(panelSize.height)) lh=\(Int(lineHeight)) state=\(state.rawValue) running=\(isRunning)")
         }
     }
 
     private var lastTickDate: Date?
     private var lastVerifyLog = Date.distantPast
     private var lastRecognitionLog = Date.distantPast
-    private func scrollerTickDelta(now: Date) -> TimeInterval {
-        let dt: TimeInterval
-        if let last = lastTickDate {
-            dt = min(max(now.timeIntervalSince(last), 0.001), 0.1)
-        } else {
-            dt = 1.0 / 60.0
-        }
-        lastTickDate = now
+    private func frameDelta(now: Date) -> TimeInterval {
+        defer { lastTickDate = now }
+        guard let last = lastTickDate else { return 1.0 / 120.0 }
+        let dt = now.timeIntervalSince(last)
+        if dt <= 0 || dt > 0.25 { return 1.0 / 120.0 }
         return dt
+    }
+
+    /// 物理落位：写镜像 offset + 画布 + 探针标签
+    private func presentOffset(_ offset: CGFloat) {
+        if scrollOffset != offset { scrollOffset = offset }
+        canvas?.setOffset(offset)
+        updateProbeLabelIfNeeded()
+    }
+
+    /// 布局 / 字号变化后：直接落到当前目标（不做动画）
+    private func pinOffsetToTarget() {
+        let tgt = targetOffset()
+        snapTarget = nil
+        physics.reset(offset: tgt)
+        presentOffset(tgt)
+        syncCanvasRenderState(force: true)
+        lastTickDate = nil
+    }
+
+    /// 重连归位：偏移直接回 0
+    private func hardResetOffset() {
+        snapTarget = nil
+        physics.reset(offset: 0)
+        presentOffset(0)
     }
 
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        // 锚点行 = 滚动偏移 + 锚点位置 对应的行号
-        let line = Int((scroller.offset + readLineOffset()) / lineHeight)
-        let clampedLine = max(0, min(line, br.lines.count - 1))
-        let firstToken = br.lines[clampedLine].first ?? 0
+        let line = ScrollTarget.anchorLine(offset: physics.offset, anchorY: readLineOffset(),
+                                           lineHeight: lineHeight, lineCount: br.lines.count)
+        let firstToken = br.lines[line].first ?? 0
         if firstToken > engine.cursor {
             engine.takeover(cursor: firstToken, currentCumulative: lastCumulative)
         }
@@ -393,7 +448,7 @@ final class PrompterViewModel {
         state = .waiting
         micLevel = 0
         statusMessage = ""
-        scroller.resetVoiceVelocity()
+        physics.stop()
         UIApplication.shared.isIdleTimerDisabled = false
         lastTickDate = nil
     }
@@ -410,7 +465,7 @@ final class PrompterViewModel {
         isEngineActive = false
         isRunning = false
         engine.reset()
-        scroller.reset()
+        hardResetOffset()
         lastCumulative = ""
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
@@ -427,7 +482,7 @@ final class PrompterViewModel {
         isRunning = false
         // SF 会话重建从头转写，引擎与游标必须同步归零，否则旧游标卡住无法重锚定
         engine.reset()
-        scroller.reset()
+        hardResetOffset()
         lastCumulative = ""
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -449,6 +504,7 @@ final class PrompterViewModel {
         let newCursor = FollowMatcher.follow(cursor: engine.cursor, script: scriptKeys, heard: heard)
         if newCursor != engine.cursor {
             engine.setCursor(newCursor)
+            updateProbeLabelIfNeeded()
         }
         // 节流：每 0.6s 最多一条，避免刷屏
         let now = Date()
@@ -471,49 +527,87 @@ final class PrompterViewModel {
         return ranked.prefix(60).compactMap { display[$0] }
     }
 
-    // MARK: - 手动接管 / 跳转
+    // MARK: - 画布接入 / 手动滚动（UIScrollView 原生手势）
 
-    private var dragBaseOffset: CGFloat = 0
-    private var dragMagnitude: CGFloat = 0
-    private var isDragging = false
-
-    /// DragGesture.onChanged 首次触发时记录基准
-    func dragStartedIfNeeded() {
-        guard !isDragging else { return }
-        isDragging = true
-        dragStarted()
+    /// SwiftUI 画布创建时注入（回调：开始拖 / 滚动停稳 / 偏移变化）
+    func attachCanvas(_ view: PrompterCanvasView) {
+        canvas = view
+        view.onUserInteractionBegan = { [weak self] in self?.userScrollBegan() }
+        view.onUserScrollSettled = { [weak self] offset in self?.userScrollSettled(offset: offset) }
+        view.onOffsetChanged = { [weak self] offset in self?.canvasOffsetChanged(offset) }
+        syncCanvasRenderState(force: true)
+        view.setOffset(physics.offset)
+        updateProbeLabelIfNeeded()
     }
 
-    func dragFinishedIfNeeded() {
-        guard isDragging else { return }
-        isDragging = false
-        dragEnded()
-    }
-
-    func dragStarted() {
-        dragBaseOffset = scroller.offset
-        dragMagnitude = 0
-    }
-
-    func dragChanged(_ translation: CGSize) {
-        dragMagnitude = max(dragMagnitude, abs(translation.height))
-        scroller.beginUserHold()
-        scroller.seek(to: dragBaseOffset - translation.height, maxOffset: maxOffset())
-        syncScrollOffset()
-    }
-
-    func dragEnded() {
-        scroller.endUserHold()
+    /// 手指开始拖动画布：弹簧让位，取消未完成的吸附
+    func userScrollBegan() {
+        snapTarget = nil
         lastTickDate = nil
+    }
+
+    /// 画布偏移变化（用户拖动 / 惯性滑行 / 物理落位都会走到）
+    func canvasOffsetChanged(_ offset: CGFloat) {
+        if scrollOffset != offset { scrollOffset = offset }
+        updateProbeLabelIfNeeded()
+    }
+
+    /// 手动滚动停稳（松手无惯性，或惯性滑行结束）：
+    /// 游标接管到锚点所在行，再平滑吸附到该行锚点（不再瞬移）。
+    func userScrollSettled(offset: CGFloat) {
+        physics.reset(offset: offset)
+        snapTarget = nil
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        // 松手后语音追踪从滑动位置续接（DragGesture.minimumDistance 已过滤轻点，不再设 24pt 阈值——否则轻滑会被跟读拉回「倒回」）
-        let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
+        let line = ScrollTarget.anchorLine(offset: offset, anchorY: readLineOffset(),
+                                           lineHeight: lineHeight, lineCount: br.lines.count)
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
-        // 精确对齐：把 offset 钉到 cursor 的目标位置，避免松手后 tick 再拉一下（倒回/前跳半行的元凶）
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
         state = .following
+        snapTarget = targetOffset()
+        lastTickDate = nil
+        syncCanvasRenderState()
+        updateProbeLabelIfNeeded()
+    }
+
+    // MARK: - 画布渲染状态
+
+    private func syncCanvasRenderState(force: Bool = false) {
+        guard let canvas else { return }
+        let cursorLine = cursorLineIndex()
+        let showBar = !isRunning || engine.cursor == 0
+        var readBoundary = 0
+        if isRunning, engine.cursor > 0, let br = breakResult, !scriptIndex.tokens.isEmpty {
+            let idx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
+            readBoundary = br.lineOfToken[idx]
+        }
+        let sig = CanvasSignature(layoutRev: layoutRevision, cursorLine: cursorLine,
+                                  showBar: showBar, readBoundary: readBoundary, running: isRunning)
+        guard force || sig != lastCanvasSignature else { return }
+        lastCanvasSignature = sig
+        guard let br = breakResult, !br.lines.isEmpty else {
+            canvas.apply(PrompterCanvasView.RenderState(
+                lineTexts: [], font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+                lineHeight: lineHeight, cursorLine: 0, showBar: false, readBoundary: 0))
+            return
+        }
+        canvas.apply(PrompterCanvasView.RenderState(
+            lineTexts: br.lineTexts,
+            font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+            lineHeight: lineHeight,
+            cursorLine: cursorLine,
+            showBar: showBar,
+            readBoundary: readBoundary))
+    }
+
+    private func updateProbeLabelIfNeeded() {
+        #if DEBUG
+        guard let canvas else { return }
+        let label = "offset-\(Int(scrollOffset)) cursor-\(engine.cursor) run-\(isRunning) mode-\(mode.rawValue)"
+        if label != lastProbeLabel {
+            lastProbeLabel = label
+            canvas.accessibilityLabel = label
+        }
+        #endif
     }
 
     func jumpToParagraph(_ index: Int) {
@@ -521,9 +615,7 @@ final class PrompterViewModel {
         guard index >= 0, index < paragraphs.count else { return }
         let startToken = paragraphs[index].lowerBound
         engine.takeover(cursor: startToken, currentCumulative: lastCumulative)
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
-        lastTickDate = nil
+        snap(to: targetOffset())
     }
 
     func jumpLine(_ delta: Int) {
@@ -534,19 +626,23 @@ final class PrompterViewModel {
         let newLine = max(0, min(line + delta, br.lines.count - 1))
         let token = br.lines[newLine].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
-        scroller.seek(to: targetOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
+        snap(to: targetOffset())
+    }
+
+    /// 平滑滚到目标（临界阻尼弹簧由 tick 驱动，不再瞬移）
+    private func snap(to target: CGFloat) {
+        snapTarget = ScrollTarget.clamp(target, maxOffset: maxOffset())
         lastTickDate = nil
+        syncCanvasRenderState()
+        updateProbeLabelIfNeeded()
     }
 
     /// 一键置顶：游标与滚动归零，保持跟读常驻
     func jumpToTop() {
         // 传当前累积转写（而非空串）：否则下一句语音会把全部历史内容重灌成新增量，游标乱跳
         engine.takeover(cursor: 0, currentCumulative: lastCumulative)
-        scroller.seek(to: 0, maxOffset: maxOffset())
-        syncScrollOffset()
+        snap(to: 0)
         holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
-        lastTickDate = nil
         showToast("已回到开头")
     }
 
@@ -556,10 +652,8 @@ final class PrompterViewModel {
         let lastToken = max(0, scriptIndex.tokens.count - 1)
         // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
         engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
-        scroller.seek(to: maxOffset(), maxOffset: maxOffset())
-        syncScrollOffset()
+        snap(to: maxOffset())
         holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
-        lastTickDate = nil
         showToast("已跳到末尾（共 \(br.lines.count) 行）")
     }
 

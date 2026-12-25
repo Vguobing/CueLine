@@ -111,3 +111,16 @@
 - 计划：提交昨天 QCam 实测改动 → 归档旧文档/旧图 → 删构建缓存与 .DS_Store → 建 docs/qcam-对标笔记.md + 参考截图 → 重写 工作手册 v4 → 更新 README → 提交。
 - 备份：/tmp/cueline-backup-phase0/（动之前的原件）。
 - 04:12 Phase 0 完成：已提交 QCam 实测（6829ce2）并合并 main；删除 CueCore/.build(128M)、.swiftpm、.DS_Store；docs/archive/ 归档 3 份旧交接 + 功能标注图.html；新增 docs/qcam-对标笔记.md + docs/qcam-参考截图/（21 张）；重写 工作手册.md v4（唯一权威）、README.md。
+
+## 2026-12-26 04:15 Phase 1：丝滑引擎（feat/phase1-smooth-engine，进行中）
+
+- 模型：Claude Fable 5.2（Claude Code）。用户已说「开始」。
+- 目标：① CueCore 新增 ScrollPhysics（临界阻尼 FollowSpring + ScrollTarget 连续目标/锚点/行反推，纯函数 + 单测）② 新 UIKit 画布 PrompterCanvasView（UIScrollView 原生跟手/惯性/回弹 + CoreText 绘制 + CAGradientLayer 双向渐隐 + 可访问性探针 cueCanvas）③ PrompterViewModel 改 CADisplayLink 60/120Hz 驱动、连续跟读目标、诊断降频 1Hz ④ 删旧 SwiftUI TeleprompterCanvas ⑤ 更新 AppLayerContractTests。
+- 04:20 Phase 1 代码就位（feat/phase1-smooth-engine）：新增 CueCore/Sources/CueCore/ScrollPhysics.swift（FollowSpring 临界阻尼 + ScrollTarget 连续目标/锚点/反推行号）+ Tests/ScrollPhysicsTests.swift（7 条）→ swift test 50 项全绿；新增 CueLine/Prompter/PrompterCanvasView.swift（UIScrollView 原生手势 + CoreText 绘制 + CAGradientLayer 双向渐隐 + cueCanvas 探针）；PrompterViewModel 改 CADisplayLink 60/120Hz、连续跟读目标、诊断 1Hz、锚点 0.56；删 TeleprompterCanvas.swift；AppLayerContractTests.testA4 改新接线；xcodegen 已重生成。Debug/Release generic iOS 构建均 SUCCEEDED。
+- 04:22 真机 UI 测试（DeviceReviewUITests/testJ6）失败：Failed to terminate CueLine:2430（60s 超时）；devicectl launch 也无响应 → 疑似手机锁屏。等用户解锁后重跑。
+- 04:50 解锁后真机复测（全部通过）：
+  - DeviceReviewUITests/testJ6_ButtonEffects 通过：初始 offset-0 cursor-0 run-true mode-语音跟读 → 点末尾 offset-354 cursor-95 → 点开头 offset-0 cursor-0 → 点重置 offset-0 cursor-0。
+  - CueLineUITests 4/4 通过：testFontButtonsChangeLayout；testJumpToEndButtonResponds（前 offset 0 cursor 0 → 第3次后 offset 196 cursor 108）；testManualSwipeScrollsText（swipe 前=0 上滑后=160，且下滑回落——旧「探针读旧值」软断言限制消失）；testVoiceToggleShowsToast（toast 出现=true）。
+  - 真实识别回灌（devicectl launch -voiceTestAuto -voiceFeedFile，27 秒采集后结束进程，无残留）：SFSpeechRecognizer 兜底引擎就绪，游标 0→92/109；1Hz [CueLine-VERIFY] 显示 offset 连续追 target：0→11→24→42→55→71→87→111→127→146→164→180→192→196（触底 maxOff=196），readLine=154（=0.56×300 附近），无错误行。
+- 04:52 Phase 1 完成并升版 V0.1.0：project.yml（0.1.0 / build 40）+ CHANGELOG.md + UpdateLog.swift + 工作手册 v4.1 + README 同步；并入 main 并打 tag v0.1.0（仅本地，未推送）。
+- 待办：用户在真机肉眼确认手感（录屏慢放）；每帧耗时/掉帧探针留 Phase 5；下一步 Phase 2 QCam 对齐界面（等用户指令）。
