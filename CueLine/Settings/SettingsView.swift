@@ -52,9 +52,28 @@ struct SettingsView: View {
                     Toggle("垂直镜像", isOn: $mirrorV)
                 }
 
+                Section("版本与更新") {
+                    ForEach(UpdateLog.entries) { entry in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(entry.version).bold()
+                                Spacer()
+                                Text(entry.date).font(.caption).foregroundStyle(.secondary)
+                            }
+                            ForEach(entry.items, id: \.self) { item in
+                                HStack(alignment: .top, spacing: 6) {
+                                    Text("•")
+                                    Text(item).font(.caption)
+                                }
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
                 Section("关于与隐私") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("CueLine 1.0")
                         Text("所有语音识别与对齐均在设备本地完成：无账号、无网络请求、无遥测，你的稿件和录音不会离开手机。")
                             .font(.caption).foregroundStyle(.secondary)
                         Text("开源致谢：open-prompter、Cue、promptpad（MIT）。")

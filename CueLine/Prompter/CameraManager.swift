@@ -32,6 +32,12 @@ final class CameraManager: NSObject {
             statusText = "相机不可用"
             return
         }
+        // 麦克风音频输入：让录制的视频带声音（与语音识别共用麦克风，iOS 支持多消费者）
+        if let mic = AVCaptureDevice.default(for: .audio),
+           let micIn = try? AVCaptureDeviceInput(device: mic),
+           session.canAddInput(micIn) {
+            session.addInput(micIn)
+        }
         if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
         if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
         session.commitConfiguration()

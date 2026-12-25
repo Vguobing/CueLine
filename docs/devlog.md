@@ -1,0 +1,53 @@
+# CueLine 开发工作记录（Devlog）
+
+> 面向后续接手的开发者/AI agent：读完本文件 + [工作手册.md](../工作手册.md) 即可接手。
+> 铁律：改引擎必跑 `cd CueCore && swift test`（21 项）；每版交付前必跑真机回灌验证（见工作手册第 5 节）。
+
+## 环境与签名
+
+- 真机：iPhone 15 Pro Max（UDID `00008130-001929181460001C`，iOS 27.3.1）
+- 团队 `7BAF5RL593`，Bundle `com.cueline.p7baf5rl593`，免费签名 7 天到期重装
+- 构建流程：`xcodegen generate`（新增文件后必跑）→ `xcodebuild build -project CueLine.xcodeproj -scheme CueLine -destination 'platform=iOS,id=00008130-001929181460001C' -allowProvisioningUpdates`
+- 端到端验证：`xcrun devicectl device process launch --terminate-existing --console --device <UDID> com.cueline.p7baf5rl593 -- -voiceTestAuto -voiceFeedFile`（参数须 `--` 分隔；手机须解锁亮屏）
+- 崩溃取证：`xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs`
+
+## 2026-12-25（v1 → v8 → V0.0.018）
+
+### 上午：脚手架 + 引擎
+- 读 PRD；克隆三个 MIT 参考仓库（open-prompter / Cue / promptpad）；CueCore 引擎包 + 19 项单元测试
+- 真机部署链路打通：Apple ID 登录 Xcode、开发者模式、信任证书、个人团队签名
+- 事故：Swift 6 线程隔离闪退 ×4（系统回调缺 @Sendable）→ 全部标注修复
+
+### 中午：真机联调六连修
+- 1110 无声：iOS 26+ 端侧模型未装时不应回退旧引擎 → 现场下载 + 首启自动预热（VoiceModelPreheater）
+- 行文字截断：换行器漏算标点宽度 → 逐行计入间隙宽度
+- 画面冻结：vm.tick() 没接进 TimelineView（接线缺失）→ 每帧驱动；教训：**验证必须覆盖到画面层**
+- 滑动误接管：拖动无阈值 → ≥24pt 才接管 + 全文重锚定
+- QCam 浮窗规格重构（逐帧分析用户提供的 QCam 录屏）
+
+### 午后：端到端验证闭环 + 算法三修
+- **发现 SpeechAnalyzer 的 volatile 流会大段改写累积转写**，增量 delta+回退机制（按 SF 小尾改写设计）深撤回卡死
+- 新增 `FollowEngine.consumeFull()` 全量重对齐模式；SF 路径保留增量模式
+- 修复全量模式两个选择缺陷：平分永远停开头（改 mostEvidence）+ 空跳垃圾路径赢过真匹配（加 endsMatch 终点语义 + 路径总分硬门槛）
+- 真机回灌验证通过：游标 0→109、滚动 0→243、零崩溃；21/21 测试
+
+### V0.0.018（本版）
+- 录制键原生相机样式挪底部；录制视频带声音（相机会话加麦克风输入）
+- UI 修补：删顶部红点、删胶囊重复播放键、诊断改悬浮层、跟读开关入框右下角、防溢出、音量动画
+- App 内「版本与更新」页；GitHub 公开仓库建立；本 devlog 建立
+
+## 待办（优先级序）
+
+1. **真机跟读诊断**：用户报告「文字一直没跟」与回灌验证矛盾——需用户读稿 60 秒 + 实时日志定位真实麦克风路径（疑似相机/音频会话冲突）
+2. 引擎预热期游标迟滞（5~10 秒后突发追赶）打磨
+3. 来电/切后台中断恢复（PRD F-03 要求）
+4. docx/pdf 导入、分段跳转 UI、跟读会话日志、首次启动引导页
+5. 精度打磨：用用户真实稿件标定 TuningParams 预设
+
+## 已知坑（给后来者）
+
+- 新增 Swift 文件后必须 `xcodegen generate`，否则不进工程
+- devicectl 传启动参数要用 `--` 分隔；手机锁屏会拒启动/挂起 App
+- `say` 中文语音用 `Tingting (中文（中国大陆）)`；验证音频与 VoiceTestHarness.scriptContent 必须一字不差
+- 短稿装满大浮窗时 maxOffset≈0 无滚动是正常行为
+- PhoneticKey 拼音依赖 CFStringTransform（Apple 平台）；跨平台时需换拼音表方案

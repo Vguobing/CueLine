@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-/// 提词播放页：相机预览（可录制/拍照）+ QCam 式提词浮窗 + 语音跟读开关
+/// 提词播放页：相机预览（底部原生录制键，可录制/拍照）+ QCam 式提词浮窗 + 跟读开关
 struct PrompterView: View {
     let item: ScriptItem
     @AppStorage("followPreset") private var followPreset = "均衡"
@@ -26,7 +26,7 @@ struct PrompterView: View {
                 }
             }
         }
-        // 稿件被编辑保存后自动刷新内容（修复「保存没打通」）
+        // 稿件被编辑保存后自动刷新内容
         .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
         .onDisappear { vm?.stopVoice() }
     }
@@ -35,18 +35,18 @@ struct PrompterView: View {
         VStack(spacing: 0) {
             statusBar(vm)
             teleprompterArea(vm)
+            recordBar(vm)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
 
-    // MARK: 状态条
+    // MARK: 状态条（高度固定，内容单行不跳动）
 
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 10) {
             if vm.isEngineActive {
                 stateBadge(vm)
-                // 音量指示：图标随声音跳动（QCam 行为）
                 Image(systemName: "mic.fill")
                     .font(.caption2)
                     .foregroundStyle(vm.micLevel > 0.02 ? .green : .secondary)
@@ -62,38 +62,28 @@ struct PrompterView: View {
                     .animation(.linear(duration: 0.08), value: vm.micLevel)
             }
             Spacer()
+            statusMessage(vm)
+        }
+        .frame(height: 40) // 固定高度：任何内容出现都不跳
+        .padding(.horizontal, 14)
+    }
+
+    /// 状态消息：相机 > 引擎 > 模型预热，单行省略
+    @ViewBuilder
+    private func statusMessage(_ vm: PrompterViewModel) -> some View {
+        Group {
             if !vm.statusMessage.isEmpty {
                 Text(vm.statusMessage)
-                    .font(.caption2)
-                    .foregroundStyle(.yellow)
-                    .lineLimit(2)
             } else if !CameraManager.shared.statusText.isEmpty {
                 Text(CameraManager.shared.statusText)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
             } else if !VoiceModelPreheater.shared.statusText.isEmpty {
                 Text(VoiceModelPreheater.shared.statusText)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            if vm.permissionDenied {
-                Button("去设置") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                .font(.caption.bold())
-            }
-            Button {
-                vm.showDiagnostics.toggle()
-            } label: {
-                Image(systemName: vm.showDiagnostics ? "stethoscope.fill" : "stethoscope")
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .font(.caption2)
+        .foregroundStyle(vm.statusMessage.contains("失败") || vm.statusMessage.contains("被拒") ? .yellow : .secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
     }
 
     @ViewBuilder
@@ -122,12 +112,20 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // QCam 式浮窗组：录制簇 + 提词框 + 工具胶囊
+                // 提词浮窗（拖把手移动）
                 TeleprompterPanel(vm: vm)
                     .frame(width: vm.panelSize.width)
                     .position(x: vm.panelCenter.x, y: vm.panelCenter.y)
 
-                // 短提示（开关语音跟读时的状态确认）
+                // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
+                if vm.showDiagnostics {
+                    DiagnosticsPanel(vm: vm)
+                        .frame(width: geo.size.width - 40)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.85)))
+                        .position(x: geo.size.width / 2, y: geo.size.height * 0.78)
+                }
+
+                // 状态提示 Toast
                 if !vm.toast.isEmpty {
                     Text(vm.toast)
                         .font(.footnote.bold())
@@ -135,7 +133,7 @@ struct PrompterView: View {
                         .background(Capsule().fill(Color.black.opacity(0.78)))
                         .foregroundStyle(.white)
                         .position(x: vm.panelCenter.x,
-                                  y: min(geo.size.height - 60, vm.panelCenter.y + vm.panelSize.height / 2 + 76))
+                                  y: min(geo.size.height - 130, vm.panelCenter.y + vm.panelSize.height / 2 + 56))
                 }
             }
             .onAppear {
@@ -149,75 +147,76 @@ struct PrompterView: View {
         }
         .scaleEffect(x: vm.mirrorH ? -1 : 1, y: vm.mirrorV ? -1 : 1)
     }
-}
 
-// MARK: - 提词浮窗组（录制簇 + 提词框 + 工具胶囊）
+    // MARK: 底部录制栏（原生相机样式：大红包+深圈，与提词控制完全独立）
 
-struct TeleprompterPanel: View {
-    let vm: PrompterViewModel
-    private var camera = CameraManager.shared
-
-    var body: some View {
-        VStack(spacing: 10) {
-            recordCluster
-            panel
-            controlPill
-        }
-    }
-
-    // MARK: 录制簇（浮窗上方；与提词控制完全独立）
-
-    @ViewBuilder
-    private var recordCluster: some View {
-        if camera.isRecording {
-            HStack(spacing: 26) {
+    private func recordBar(_ vm: PrompterViewModel) -> some View {
+        HStack(spacing: 44) {
+            if camera.isRecording {
                 // 左：暂停 / 继续
-                clusterButton(
-                    icon: camera.isPaused ? "play.fill" : "pause.fill",
-                    background: Color.white.opacity(0.28)
-                ) { camera.togglePause() }
-                // 中：停止并保存（红方块）
+                Button {
+                    camera.togglePause()
+                } label: {
+                    Image(systemName: camera.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 52, height: 52)
+                        .background(Circle().fill(Color.white.opacity(0.22)))
+                }
+                // 中：录制中 → 红方块（点=停止保存）；空闲 → 红圆（点=开始）
                 Button {
                     camera.stopRecording()
                 } label: {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(red: 0.92, green: 0.36, blue: 0.32))
-                        .frame(width: 26, height: 26)
-                        .padding(11)
-                        .background(Circle().fill(Color.white.opacity(0.28)))
+                    ZStack {
+                        Circle()
+                            .strokeBorder(Color(white: 0.22), lineWidth: 5)
+                            .frame(width: 76, height: 76)
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color(red: 1.0, green: 0.28, blue: 0.23))
+                            .frame(width: 34, height: 34)
+                    }
                 }
                 // 右：拍照
-                clusterButton(icon: "camera", background: Color.white.opacity(0.28)) {
+                Button {
                     camera.capturePhoto()
+                } label: {
+                    Image(systemName: "camera")
+                        .font(.system(size: 19))
+                        .foregroundStyle(.white)
+                        .frame(width: 52, height: 52)
+                        .background(Circle().fill(Color.white.opacity(0.22)))
+                }
+            } else {
+                // 空闲：单个原生样式大红包
+                Button {
+                    camera.startRecording()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .strokeBorder(Color(white: 0.22), lineWidth: 5)
+                            .frame(width: 76, height: 76)
+                        Circle()
+                            .fill(Color(red: 1.0, green: 0.28, blue: 0.23))
+                            .frame(width: 62, height: 62)
+                    }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(.black.opacity(0.55)))
-            .transition(.opacity.combined(with: .scale(scale: 0.8)))
-        } else {
-            // 单个红色录制键（点一下开始，出现三键）
-            Button {
-                camera.startRecording()
-            } label: {
-                Circle()
-                    .fill(Color(red: 0.92, green: 0.36, blue: 0.32))
-                    .frame(width: 30, height: 30)
-                    .padding(9)
-                    .background(Circle().fill(.black.opacity(0.55)))
-                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-            }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(Color.black.opacity(0.6))
     }
+}
 
-    private func clusterButton(icon: String, background: Color,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(background))
+// MARK: - 提词浮窗（拖动把手 + 文本区 + 跟读开关 + 工具胶囊）
+
+struct TeleprompterPanel: View {
+    let vm: PrompterViewModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            panel
+            controlPill
         }
     }
 
@@ -225,7 +224,7 @@ struct TeleprompterPanel: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            // 把手：整个顶部条都是拖拽热区（拖这里挪动浮窗）
+            // ⑤ 拖动把手：整个顶部条都是拖拽热区
             Capsule()
                 .fill(Color.white.opacity(0.4))
                 .frame(width: 40, height: 5)
@@ -238,10 +237,10 @@ struct TeleprompterPanel: View {
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
             TimelineView(.animation) { context in
-                // 关键接线：每帧驱动滚动控制器（否则引擎在跑、画面不动）
+                // 关键接线：每帧驱动滚动控制器
                 let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
-                    .clipped() // 文字绝不溢出浮窗
+                    .clipped() // 改-5：文字绝不溢出浮窗
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
@@ -258,8 +257,8 @@ struct TeleprompterPanel: View {
             RoundedRectangle(cornerRadius: 24)
                 .fill(Color.black.opacity(0.55))
         )
-        .overlay(alignment: .trailing) {
-            // 语音跟读开关挂框右缘（QCam 同款：开=红声波，关=白声波，图标不换）
+        .overlay(alignment: .bottomTrailing) {
+            // ⑧ 跟读开关：收进框内右下角（改-4），开=红声波 / 关=白声波，图标不换
             Button {
                 if vm.isRunning {
                     vm.stopVoice()
@@ -279,46 +278,65 @@ struct TeleprompterPanel: View {
                         .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
                         .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
                 }
-                .frame(width: 46, height: 46)
-                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                .frame(width: 42, height: 42)
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
             }
-            .offset(x: 6, y: vm.panelSize.height / 2 - 58)
+            .padding(.trailing, 10)
+            .padding(.bottom, 10)
         }
     }
 
-    // MARK: 工具胶囊（框下方）
+    // MARK: 工具胶囊（改-2：移除播放/暂停键，跟读开关唯一化）
 
     private var controlPill: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             panelButton("arrow.up.to.line") { vm.jumpLine(-1) }
             panelButton("arrow.down.to.line") { vm.jumpLine(1) }
-            panelButton(vm.isRunning ? "pause.fill" : "play.fill",
-                        tint: Color(red: 0.92, green: 0.36, blue: 0.32),
-                        action: {
-                            if vm.isRunning {
-                                vm.stopVoice()
-                                vm.showToast("语音跟踪已关闭")
-                            } else {
-                                vm.startVoice()
-                                vm.showToast("语音跟踪已开启")
-                            }
-                        })
             panelButton("arrow.counterclockwise") { vm.reset() }
             panelButton("textformat.size.smaller") { vm.setFontSize(vm.fontSize - 2) }
             panelButton("textformat.size.larger") { vm.setFontSize(vm.fontSize + 2) }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Capsule().fill(.white.opacity(0.92)))
     }
 
-    private func panelButton(_ icon: String, tint: Color = .black.opacity(0.75),
-                             action: @escaping () -> Void) -> some View {
+    private func panelButton(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
+                .foregroundStyle(.black.opacity(0.75))
                 .frame(width: 40, height: 34)
         }
+    }
+}
+
+// MARK: - 诊断面板（F-11：悬浮层，不挤动布局）
+
+struct DiagnosticsPanel: View {
+    let vm: PrompterViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let d = vm.diagnostics {
+                Text("游标 \(d.cursor)/\(d.scriptTokenCount) · 第 \(vm.lineOfCursor + 1) 行 · \(d.state.rawValue)")
+                    .font(.system(.caption2, design: .monospaced))
+                Text("匹配质量 \(String(format: "%.2f", d.lastAvgScore)) · 占比 \(String(format: "%.0f%%", d.lastMatchedRatio * 100)) · 滞后 \(String(format: "%.0f", d.lagMs))ms · \(d.silent ? "静音" : "有声")")
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Text("识别增量：\(d.lastDeltaRaw.isEmpty ? "—" : d.lastDeltaRaw)")
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.cyan)
+                    .lineLimit(2)
+                if !d.events.isEmpty {
+                    Text(d.events.suffix(3).map { "\($0.kind.rawValue)\($0.from)→\($0.to)" }.joined(separator: " · "))
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
