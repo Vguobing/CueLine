@@ -172,3 +172,5 @@
   ① Vorenus → CueCore 死代码清理：删 FollowEngine.consume/consumeFull 整套 DP 路径 + ScrollController，整理测试，保留 App 在用 API 与测试，AppLayerContractTests 不改。
   ② Pullo → CueLine App 层：设置接线（featherFraction→omega 2.6/feather、readLineFraction 滑杆+接线、mirrorH/V 与 followPreset onChange 即时）、AudioSessionCoordinator claim/release 配对、startVoice 权限期关闭竞态、SF 启动失败重试上限（4 次）、录制暂停计时、录制静音 RMS 日志、隐私文案对齐、删 SpeechAnalyzerBackend + VoiceModelPreheater + showDiagnostics/DiagnosticsPanel。
 - 约定同前：不碰 docs/、不跑真机、不 push；主控统一合并 + 真机验收 + 升版。
+- 07:40 Vorenus（CueCore 死代码清理）交回 364d842（基于 f40abef）：删 FollowEngine.consume/consumeFull 整套 DP 路径（FollowEngine 675→130 行，保留 setCursor/takeover/reset/diagnostics/params/EngineEvent(.advance/.manual/.reset)）+ 删 ScrollController.swift；测试 65→49（删 23 条只测死代码的用例 + 新增 FollowEngineControlTests 7 条；AppLayerContractTests 12 条一字未改全绿）。已 merge --no-ff 进 main，main 上 49 tests 0 failures。
+- 备注：删除后 DiagnosticsSnapshot 的 lastAvgScore/lastMatchedRatio/lastDeltaRaw/silent/lagMs 不再被写入（App 本来就没走 consume，实际行为不变）；TuningParams 预设语义空转（设置页「参数预设」等 Phase 4 App 层清理时再评估）；FollowState.lost 不可达保守保留。
