@@ -32,6 +32,17 @@ final class PrompterViewModel {
     var isEngineActive = false // 语音后端是否已启动
     var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
     var permissionDenied = false // 权限被拒时显示「去设置」按钮
+    var toast: String = ""     // 短提示（如「语音跟踪已开启」，1.6 秒自动消失）
+    private var toastTask: Task<Void, Never>?
+
+    func showToast(_ text: String) {
+        toast = text
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { toast = "" }
+        }
+    }
 
     /// 游标当前所在行（诊断面板用）
     var lineOfCursor: Int {

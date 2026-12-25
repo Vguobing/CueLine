@@ -116,6 +116,17 @@ struct PrompterView: View {
                 TeleprompterPanel(vm: vm)
                     .frame(width: vm.panelSize.width)
                     .position(x: vm.panelCenter.x, y: vm.panelCenter.y)
+
+                // 短提示（开关语音跟读时的状态确认）
+                if !vm.toast.isEmpty {
+                    Text(vm.toast)
+                        .font(.footnote.bold())
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .background(Capsule().fill(Color.black.opacity(0.78)))
+                        .foregroundStyle(.white)
+                        .position(x: vm.panelCenter.x,
+                                  y: min(geo.size.height - 60, vm.panelCenter.y + vm.panelSize.height / 2 + 64))
+                }
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
@@ -155,7 +166,9 @@ struct TeleprompterPanel: View {
                         .onChanged { value in vm.movePanel(by: value.translation) }
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
-            TimelineView(.animation) { _ in
+            TimelineView(.animation) { context in
+                // 关键接线：每帧驱动滚动控制器（否则引擎在跑、画面不动）
+                let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
                     .mask(
                         LinearGradient(stops: [
@@ -174,14 +187,24 @@ struct TeleprompterPanel: View {
                 .fill(Color.black.opacity(0.55))
         )
         .overlay(alignment: .trailing) {
-            // 红色麦克风开关：挂在框右缘（QCam 同款位置）
+            // 语音跟读开关挂框右缘（QCam 同款：关=灰底斜麦，开=红底声波，切换有提示）
             Button {
-                if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
+                if vm.isRunning {
+                    vm.stopVoice()
+                    vm.showToast("语音跟踪已关闭")
+                } else {
+                    vm.startVoice()
+                    vm.showToast("语音跟踪已开启")
+                }
             } label: {
                 ZStack {
-                    Circle().fill(Color(red: 0.92, green: 0.36, blue: 0.32))
-                    Image(systemName: "waveform")
-                        .font(.system(size: 16, weight: .bold))
+                    Circle()
+                        .fill(vm.isRunning
+                              ? Color(red: 0.92, green: 0.36, blue: 0.32)
+                              : Color.black.opacity(0.55))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5))
+                    Image(systemName: vm.isRunning ? "waveform" : "mic.slash")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                 }
                 .frame(width: 46, height: 46)
@@ -200,7 +223,13 @@ struct TeleprompterPanel: View {
             panelButton(vm.isRunning ? "pause.fill" : "play.fill",
                         tint: Color(red: 0.92, green: 0.36, blue: 0.32),
                         action: {
-                            if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
+                            if vm.isRunning {
+                                vm.stopVoice()
+                                vm.showToast("语音跟踪已关闭")
+                            } else {
+                                vm.startVoice()
+                                vm.showToast("语音跟踪已开启")
+                            }
                         })
             panelButton("arrow.counterclockwise") { vm.reset() }
             panelButton("textformat.size.smaller") { vm.setFontSize(vm.fontSize - 2) }
