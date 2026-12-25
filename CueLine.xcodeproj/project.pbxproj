@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1912AFFA48FD17AC242428AB /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0385EE214438D5FE51E09F /* SettingsView.swift */; };
+		25B796F013772DE565F059E4 /* testread.aiff in Resources */ = {isa = PBXBuildFile; fileRef = 91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */; };
 		4C835EC8676EB02E226C4077 /* ScriptItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C215046BC5D168C4F5B4F34D /* ScriptItem.swift */; };
 		5A282EB381B9FCCA9D64EE68 /* CueCore in Frameworks */ = {isa = PBXBuildFile; productRef = 13D278028BEC5B1EE9313C6E /* CueCore */; };
 		5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */; };
@@ -17,6 +18,7 @@
 		861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */; };
 		ABB4FC955265488254D55686 /* SampleScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */; };
 		B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */; };
+		BB90D86C90C4043B8216B2FB /* VoiceTestHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */; };
 		C125C05B27D814512F23E35C /* PrompterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */; };
 		DC356C0D38B6CA76669BE1A1 /* PrompterTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72E6562C446F5091A57C43D6 /* PrompterTabView.swift */; };
 		E219BF4B8E5D381C431B182F /* SpeechBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */; };
@@ -35,12 +37,14 @@
 		5D0385EE214438D5FE51E09F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBackend.swift; sourceTree = "<group>"; };
 		72E6562C446F5091A57C43D6 /* PrompterTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterTabView.swift; sourceTree = "<group>"; };
+		91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */ = {isa = PBXFileReference; lastKnownFileType = audio.aiff; path = testread.aiff; sourceTree = "<group>"; };
 		9EA6522BD5DD93CB3B66886F /* CueLineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueLineApp.swift; sourceTree = "<group>"; };
 		C215046BC5D168C4F5B4F34D /* ScriptItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptItem.swift; sourceTree = "<group>"; };
 		C25209977F782A7EDE6AF18C /* CueLine.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CueLine.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleScripts.swift; sourceTree = "<group>"; };
 		E8C63C02028C448C9E08478A /* CueCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CueCore; path = CueCore; sourceTree = SOURCE_ROOT; };
 		EFED4F7DBA466981496DE44E /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTestHarness.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +79,7 @@
 				7417EF7957CABAD39E621A9D /* Library */,
 				ADB03FBF442F5F2DF10AFA3E /* Models */,
 				0D5A89AFA459DE688EFF61D7 /* Prompter */,
+				4D777CD21EEACF32AF1B9B1C /* Resources */,
 				9729A56EDEDD6E5B8F1E1851 /* Settings */,
 				EC5440643FEF6FC96443C29A /* Support */,
 				B5A2C11105C27D73485773AE /* Voice */,
@@ -88,6 +93,14 @@
 				C25209977F782A7EDE6AF18C /* CueLine.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		4D777CD21EEACF32AF1B9B1C /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				91BDF14C30B5BBFA17DEAAA2 /* testread.aiff */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 		7417EF7957CABAD39E621A9D /* Library */ = {
@@ -137,6 +150,7 @@
 			children = (
 				6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */,
 				2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */,
+				F36F0369302D9E7F50F5CEA1 /* VoiceTestHarness.swift */,
 			);
 			path = Voice;
 			sourceTree = "<group>";
@@ -165,6 +179,7 @@
 			buildConfigurationList = 7A60644E5B49D4823613D70D /* Build configuration list for PBXNativeTarget "CueLine" */;
 			buildPhases = (
 				DFED20E99144B10856DB5840 /* Sources */,
+				9DA822A34BBECDC2DE964FCA /* Resources */,
 				054EE6220F95916E187E204A /* Frameworks */,
 			);
 			buildRules = (
@@ -216,6 +231,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		9DA822A34BBECDC2DE964FCA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				25B796F013772DE565F059E4 /* testread.aiff in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		DFED20E99144B10856DB5840 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -235,6 +261,7 @@
 				E219BF4B8E5D381C431B182F /* SpeechBackend.swift in Sources */,
 				7C3A6156399F099FE4258756 /* TeleprompterCanvas.swift in Sources */,
 				861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */,
+				BB90D86C90C4043B8216B2FB /* VoiceTestHarness.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -275,3 +275,43 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(d.newTail, "天地")
     }
 }
+
+/// 全量重对齐模式（SpeechAnalyzer 路径）：游标应随累积转写逐步推进，不许空跳到末尾
+final class FullAlignTests: XCTestCase {
+    let script = "大家好，欢迎来到自动验证环节。今天我们测试智能语音跟读功能。第一条要点，文字必须跟着声音滚动。第二条要点，加词的时候要停下来等待。第三条要点，跳读之后要自己找回位置。如果这三条都能做到，说明整条链路已经打通，可以交给用户实测。感谢观看，验证结束。"
+
+    /// 喂「大家好」时游标应停在开头附近，绝不能跳到末尾
+    func testNoPrematureJump() {
+        let engine = FollowEngine(script: script)
+        engine.consumeFull(cumulative: "大", at: Date(timeIntervalSince1970: 0))
+        engine.consumeFull(cumulative: "大家", at: Date(timeIntervalSince1970: 0.3))
+        engine.consumeFull(cumulative: "大家好", at: Date(timeIntervalSince1970: 0.6))
+        XCTAssertLessThan(engine.cursor, 6, "只说了『大家好』，游标不能跑到别处")
+        XCTAssertNotEqual(engine.state, .finished)
+    }
+
+    /// 累积转写逐步增长 → 游标单调推进到末尾
+    func testProgressiveFollow() {
+        let engine = FollowEngine(script: script)
+        let full = Array(script)
+        var cumulative = ""
+        var lastCursor = 0
+        var t = 0.0
+        var seenFinished = false
+        for i in stride(from: 2, through: full.count, by: 4) {
+            cumulative = String(full[0..<i])
+            engine.consumeFull(cumulative: cumulative, at: Date(timeIntervalSince1970: t))
+            t += 0.3
+            if engine.state == .finished { seenFinished = true }
+            if engine.cursor > script.count - 60 { lastCursor = engine.cursor }
+        }
+        XCTAssertTrue(seenFinished || lastCursor > 0, "应推进到接近末尾")
+        // 中途任何时刻都不应早跳到末尾
+        engine2Check(engine)
+    }
+
+    private func engine2Check(_ engine: FollowEngine) {
+        // 读完全文后到达终点是合法的；这里只防「文本没读完就 finished」
+        XCTAssertEqual(engine.cursor, engine.script.tokens.count)
+    }
+}

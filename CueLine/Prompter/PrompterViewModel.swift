@@ -22,6 +22,8 @@ final class PrompterViewModel {
     private(set) var scroller = ScrollController()
     private var backend: SpeechBackend?
     private var lastCumulative = ""
+    /// 新引擎（SpeechAnalyzer）走「全量重对齐」；旧引擎走增量 delta
+    private var analyzerMode = false
 
     // MARK: UI 状态
     var mode: Mode = .voice
@@ -34,6 +36,7 @@ final class PrompterViewModel {
     var permissionDenied = false // 权限被拒时显示「去设置」按钮
     var toast: String = ""     // 短提示（如「语音跟踪已开启」，1.6 秒自动消失）
     private var toastTask: Task<Void, Never>?
+    private var isStartingVoice = false // 异步启动中去重
 
     func showToast(_ text: String) {
         toast = text
@@ -166,9 +169,16 @@ final class PrompterViewModel {
             break
         }
         syncStateForUI()
+
+        // 端到端验证日志：每秒一帧「游标 + 滚动偏移」，断言两者都在推进
+        if now.timeIntervalSince(lastVerifyLog) >= 1 {
+            lastVerifyLog = now
+            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) state=\(state.rawValue) running=\(isRunning) level=\(String(format: "%.2f", micLevel))")
+        }
     }
 
     private var lastTickDate: Date?
+    private var lastVerifyLog = Date.distantPast
     private func scrollerTickDelta(now: Date) -> TimeInterval {
         let dt: TimeInterval
         if let last = lastTickDate {
@@ -200,9 +210,12 @@ final class PrompterViewModel {
     // MARK: - 语音跟读控制
 
     func startVoice() {
-        guard !isEngineActive else { return }
+        // 同步幂等：异步权限流程期间重复调用直接忽略（防多实例/多引擎）
+        guard !isEngineActive, !isStartingVoice else { return }
+        isStartingVoice = true
         statusMessage = ""
         Task {
+            defer { isStartingVoice = false }
             let ok = await requestPermissions()
             guard !Task.isCancelled else { return }
             if !ok {
@@ -245,9 +258,13 @@ final class PrompterViewModel {
             // 增益 ×4 + 平滑：正常说话时音量条明显跳动
             self.micLevel = max(min(1, peak * 4), self.micLevel * 0.9)
         }
-        let onError: @MainActor (String) -> Void = { [weak self] msg in self?.handleError(msg) }
+        let onError: @MainActor (String) -> Void = { [weak self] msg in
+            print("[CueLine] 引擎错误: \(msg)")
+            self?.handleError(msg)
+        }
         let onUnavailable: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
+            print("[CueLine] SpeechAnalyzer 不可用，回退 SF")
             // 新引擎彻底不可用（机型/地区不支持等）→ 回退 SF
             self.backend?.stop()
             self.backend = nil
@@ -273,6 +290,7 @@ final class PrompterViewModel {
             if started {
                 print("[CueLine] SpeechAnalyzer 引擎已提交启动")
                 backend = analyzer
+                analyzerMode = true
                 isEngineActive = true
                 isRunning = true
                 UIApplication.shared.isIdleTimerDisabled = true // F-08 屏幕常亮
@@ -300,6 +318,7 @@ final class PrompterViewModel {
         if started {
             print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
             backend = sf
+            analyzerMode = false
             isEngineActive = true
             isRunning = true
             UIApplication.shared.isIdleTimerDisabled = true
@@ -329,11 +348,15 @@ final class PrompterViewModel {
             : msg
     }
 
-    /// 识别累积串 → 引擎
+    /// 识别累积串 → 引擎（新引擎全量重对齐 / 旧引擎增量）
     private func handleCumulative(_ text: String) {
         lastCumulative = text
         statusMessage = ""
-        engine.consume(cumulative: text, at: Date())
+        if analyzerMode {
+            engine.consumeFull(cumulative: text, at: Date())
+        } else {
+            engine.consume(cumulative: text, at: Date())
+        }
         print("[CueLine] 识别增量: \"\(text.suffix(24))\" 游标=\(engine.cursor) 状态=\(engine.state.rawValue)")
     }
 

@@ -131,6 +131,10 @@ struct PrompterView: View {
             .onAppear {
                 vm.updateLayout(size: geo.size)
                 VoiceModelPreheater.shared.preheatIfNeeded()
+                #if DEBUG
+                // 自动验证：进页即开跟读（一次性去重，配合音频回灌无人值守）
+                VoiceTestHarness.autoStartIfNeeded(vm)
+                #endif
             }
             .onChange(of: geo.size) { _, newSize in vm.updateLayout(size: newSize) }
         }

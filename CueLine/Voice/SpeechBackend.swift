@@ -246,12 +246,26 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             return
         }
 
+        // 音频来源：DEBUG 音频回灌（端到端验证）或麦克风
+        #if DEBUG
+        if let feedURL = VoiceTestHarness.audioFileURL {
+            Self.startFileFeed(url: feedURL, analyzerFormat: analyzerFormat, into: continuation)
+        } else if startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) {
+            // 麦克风就绪
+        } else {
+            continuation.finish()
+            teardownPartial()
+            if !stopped { onUnavailable() }
+            return
+        }
+        #else
         guard startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) else {
             continuation.finish()
             teardownPartial()
             if !stopped { onUnavailable() }
             return
         }
+        #endif
 
         self.transcriber = transcriber
         self.analyzer = analyzer
@@ -322,6 +336,44 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         }
         analyzerEngine = engine
         return true
+    }
+
+    /// DEBUG：把内置 TTS 音频按实时节奏回灌进识别引擎（替代麦克风，走同一条生产链路）
+    nonisolated static func startFileFeed(
+        url: URL,
+        analyzerFormat: AVAudioFormat,
+        into continuation: AsyncStream<AnalyzerInput>.Continuation
+    ) {
+        Task.detached {
+            print("[CueLine-VERIFY] 音频回灌开始: \(url.lastPathComponent)")
+            guard let file = try? AVAudioFile(forReading: url) else {
+                print("[CueLine-VERIFY] 音频文件打开失败")
+                continuation.finish()
+                return
+            }
+            let fileFormat = file.processingFormat
+            let converter = AVAudioConverter(from: fileFormat, to: analyzerFormat)
+            let chunkFrames = AVAudioFrameCount(fileFormat.sampleRate * 0.1)
+            var chunks = 0
+            while !Task.isCancelled {
+                guard let inBuf = AVAudioPCMBuffer(pcmFormat: fileFormat, frameCapacity: chunkFrames) else { break }
+                do { try file.read(into: inBuf, frameCount: chunkFrames) } catch { break }
+                if inBuf.frameLength == 0 { break } // 读到结尾
+                if let converter {
+                    guard let out = convert(inBuf, using: converter, to: analyzerFormat) else { continue }
+                    continuation.yield(AnalyzerInput(buffer: out))
+                } else {
+                    continuation.yield(AnalyzerInput(buffer: inBuf))
+                }
+                chunks += 1
+                if chunks % 10 == 0 {
+                    print("[CueLine-VERIFY] feed chunk=\(chunks)/284")
+                }
+                try? await Task.sleep(for: .milliseconds(100)) // 实时节流
+            }
+            print("[CueLine-VERIFY] 音频回灌结束 chunks=\(chunks)")
+            continuation.finish()
+        }
     }
 
     /// 单个 buffer 的格式转换（输出容量按采样率比例放大，避免截断）

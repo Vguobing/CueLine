@@ -1,0 +1,57 @@
+import Foundation
+import SwiftData
+
+#if DEBUG
+/// 端到端自动验证通道（仅 DEBUG）：
+/// 启动参数 -voiceTestAuto → 自动创建/选中「自动验证稿」并自动开启语音跟读；
+/// 启动参数 -voiceFeedFile → 用内置 TTS 音频替代麦克风（保持生产引擎路径不变）。
+/// 用途：装机自动跑，日志断言「游标推进 + 滚动推进」，不通过不交付。
+@MainActor
+enum VoiceTestHarness {
+    static let scriptTitle = "自动验证稿"
+    static let scriptContent = "大家好，欢迎来到自动验证环节。今天我们测试智能语音跟读功能。第一条要点，文字必须跟着声音滚动。第二条要点，加词的时候要停下来等待。第三条要点，跳读之后要自己找回位置。如果这三条都能做到，说明整条链路已经打通，可以交给用户实测。感谢观看，验证结束。"
+
+    static var isActive: Bool {
+        ProcessInfo.processInfo.arguments.contains("-voiceTestAuto")
+    }
+
+    /// 自动开跟读只允许一次（多个视图实例的 onAppear 都会触发，必须去重）
+    private static var voiceAutoStarted = false
+
+    static func autoStartIfNeeded(_ vm: PrompterViewModel) {
+        guard isActive, !voiceAutoStarted, !vm.isEngineActive else { return }
+        voiceAutoStarted = true
+        vm.startVoice()
+    }
+
+    /// 内置 TTS 音频（与 scriptContent 一字不差）
+    static var audioFileURL: URL? {
+        guard ProcessInfo.processInfo.arguments.contains("-voiceFeedFile") else { return nil }
+        return Bundle.main.url(forResource: "testread", withExtension: "aiff")
+    }
+
+    /// 找不到「自动验证稿」就创建，并把它设为当前提词稿件
+    static func prepare() {
+        guard isActive else { return }
+        let defaults = UserDefaults.standard
+        // 直接用 SwiftData 上下文不方便在此取；交给 RootView 完成（见 CueLineApp）
+        _ = defaults
+    }
+
+    static func prepareAndSelect(_ context: ModelContext) {
+        guard isActive else { return }
+        let descriptor = FetchDescriptor<ScriptItem>(predicate: #Predicate { $0.title == scriptTitle })
+        let item: ScriptItem
+        if let found = try? context.fetch(descriptor).first {
+            item = found
+            item.content = scriptContent // 内容与音频保持一致
+            item.updatedAt = Date()
+        } else {
+            item = ScriptItem(title: scriptTitle, content: scriptContent)
+            context.insert(item)
+        }
+        UserDefaults.standard.set(item.id.uuidString, forKey: "lastScriptID")
+        print("[CueLine-VERIFY] 验证稿已就绪 id=\(item.id.uuidString)")
+    }
+}
+#endif

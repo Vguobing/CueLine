@@ -154,6 +154,73 @@ public final class FollowEngine: @unchecked Sendable {
         }
     }
 
+    // MARK: - 全量重对齐模式（SpeechAnalyzer 路径专用）
+
+    /// 苹果新引擎的 volatile 流会大段改写已出的转写文本，
+    /// 增量 delta + 回退机制是按旧引擎的小幅改写设计的，遇到大改写会深撤回并卡死。
+    /// 本模式每次拿【完整累积转写】对全文重新对齐一次（QCam/开源同类做法），
+    /// 天然免疫改写；单调性由 endPos ≥ cursor - backtrack 保证。
+    public func consumeFull(cumulative: String, at now: Date = Date()) {
+        lock.lock()
+        defer { lock.unlock() }
+        lastSpeechAt = now
+        lastDeltaRaw = String(cumulative.suffix(24))
+
+        let speech = tokenizeSpeech(cumulative).map { $0.0 }
+        guard !speech.isEmpty else { return }
+        for t in speech {
+            recentSpeech.append(SpeechTok(key: t.key, looseKey: t.looseKey))
+        }
+        if recentSpeech.count > 40 {
+            recentSpeech.removeFirst(recentSpeech.count - 40)
+        }
+
+        let tail = Array(speech.suffix(120))
+        let result = alignWholeScript(speech: tail, from: cursor)
+        if let r = result,
+           r.endPos >= cursor - params.backtrack {
+            cursor = r.endPos
+            state = cursor >= script.tokens.count ? .finished : .following
+            waitingSince = nil
+            lastAdvanceAt = now
+            lastAvgScore = r.avgScore
+            lastMatchedRatio = r.matchedRatio
+            pending.removeAll()
+            appendEvent(.advance, from: r.startPos, to: r.endPos,
+                        detail: String(format: "全量对齐 匹配%d/%d", r.matched, r.consumed))
+        } else {
+            // 算法性等待：没有可信锚点就停住（不猜、不抢跑）
+            if state == .following {
+                state = .waiting
+                appendEvent(.wait, from: cursor, to: cursor, detail: "全量对齐无新锚点")
+            }
+            if waitingSince == nil && (state == .waiting || state == .lost) {
+                waitingSince = now
+            }
+        }
+    }
+
+    /// 全文窗口对齐：lo=0, hi=末尾；其余规则与窄窗口对齐一致
+    private func alignWholeScript(speech: [SpeechTok], from start: Int) -> AlignResult? {
+        let m = min(speech.count, params.maxDPInputs)
+        guard m > 0, !script.tokens.isEmpty else { return nil }
+        let lo = 0
+        let hi = script.tokens.count - 1
+        let span = hi - lo + 1
+        guard span <= 2000 else {
+            // 超长稿件退化到宽窗口（防 DP 爆内存）：游标前后各 800
+            let outcome = align(speech: speech, from: start,
+                                minMatchTokens: params.advanceMinTokens,
+                                minRatio: params.advanceMinMatchRatio)
+            return outcome.qualifying
+        }
+        return runAlignment(speech: speech, m: m, lo: lo, hi: hi, span: span,
+                            start: start,
+                            minMatchTokens: params.advanceMinTokens,
+                            minRatio: params.advanceMinMatchRatio,
+                            preference: .mostEvidence).qualifying
+    }
+
     // MARK: - 手动接管（PRD F-05：松手后语音追踪从新位置续接）
 
     public func takeover(cursor newCursor: Int, currentCumulative: String) {
@@ -265,6 +332,20 @@ public final class FollowEngine: @unchecked Sendable {
         let hi = min(script.tokens.count - 1, start + params.windowSize)
         guard hi >= lo else { return AlignOutcome(qualifying: nil, bestAny: nil) }
         let span = hi - lo + 1
+        let outcome = runAlignment(speech: speech, m: m, lo: lo, hi: hi, span: span,
+                                   start: start,
+                                   minMatchTokens: minMatchTokens, minRatio: minRatio)
+        return outcome
+    }
+
+    /// 终点选择策略：窄窗口取「均分最高」（跟得紧）；全量模式取「证据最多、相同则最靠后」
+    /// （完整累积转写的对齐里，路径上每个前缀的均分都一样高，按均分选会永远停在开头）
+    private enum SelectionPreference { case highestAvg, mostEvidence }
+
+    /// 对齐 DP 核心（窄窗口与全文窗口共用）
+    private func runAlignment(speech: [SpeechTok], m: Int, lo: Int, hi: Int, span: Int,
+                              start: Int, minMatchTokens: Int, minRatio: Double,
+                              preference: SelectionPreference = .highestAvg) -> AlignOutcome {
 
         // dp[i][j]：消费 i 个语音 token、对齐到窗口第 j 位的总得分（含插入/跳跃罚分，用于选路径）
         var dp = Array(repeating: Array(repeating: 0.0, count: span + 1), count: m + 1)
@@ -272,6 +353,8 @@ public final class FollowEngine: @unchecked Sendable {
         var matchSum = Array(repeating: Array(repeating: 0.0, count: span + 1), count: m + 1)
         // matched[i][j]：路径上匹配成功的 token 数
         var matched = Array(repeating: Array(repeating: 0, count: span + 1), count: m + 1)
+        // endsMatch[i][j]：路径最后一步是否为「匹配」（全量模式终点语义：读到最后一个匹配字）
+        var endsMatch = Array(repeating: Array(repeating: false, count: span + 1), count: m + 1)
 
         // 初始：空语音对齐到第 j 位 = 跳过了 j 个稿件 token（防窗口内远端白嫖跳读）
         for j in 0...span {
@@ -285,6 +368,7 @@ public final class FollowEngine: @unchecked Sendable {
                 var best = dp[i - 1][jj] + params.speechInsertionPenalty
                 var bestMatchSum = matchSum[i - 1][jj]
                 var bestMatched = matched[i - 1][jj]
+                var bestEndsMatch = false
                 if jj > 0 {
                     let t = script.tokens[lo + jj - 1]
                     let score: Double
@@ -305,6 +389,7 @@ public final class FollowEngine: @unchecked Sendable {
                         best = vMatch
                         bestMatchSum = matchSum[i - 1][jj - 1] + (isMatch ? score : 0)
                         bestMatched = matched[i - 1][jj - 1] + (isMatch ? 1 : 0)
+                        bestEndsMatch = isMatch
                     }
                     // 3. 稿件跳跃（ASR 漏识别/快读）
                     let vGap = dp[i][jj - 1] + params.scriptGapPenalty
@@ -312,11 +397,13 @@ public final class FollowEngine: @unchecked Sendable {
                         best = vGap
                         bestMatchSum = matchSum[i][jj - 1]
                         bestMatched = matched[i][jj - 1]
+                        bestEndsMatch = false
                     }
                 }
                 dp[i][jj] = best
                 matchSum[i][jj] = bestMatchSum
                 matched[i][jj] = bestMatched
+                endsMatch[i][jj] = bestEndsMatch
             }
         }
 
@@ -344,13 +431,36 @@ public final class FollowEngine: @unchecked Sendable {
                 }
                 if mc >= minMatchTokens,
                    avg >= params.advanceMinAvgScore,
-                   ratio >= minRatio,
-                   !qFound || avg > qAvg {
-                    qFound = true
-                    qAvg = avg
-                    qEnd = lo + jj
-                    qMatched = mc
-                    qConsumed = i
+                   ratio >= minRatio {
+                    // 全量模式硬门槛：路径总分必须撑得起匹配证据量。
+                    // 否则「匹配开头两字+空跳到全文末尾」的垃圾路径会因终点更远被判最优。
+                    let scoreOk: Bool
+                    switch preference {
+                    case .highestAvg:
+                        scoreOk = true
+                    case .mostEvidence:
+                        // 终点必须是「最后一个动作是匹配」的格子：
+                        // 空跳尾巴不算位置（否则匹配开头+空跳到末尾的路径会赢）
+                        scoreOk = endsMatch[i][jj]
+                            && dp[i][jj] >= Double(mc) * params.matchScore * 0.5
+                    }
+                    if scoreOk {
+                        let better: Bool
+                        switch preference {
+                        case .highestAvg:
+                            better = !qFound || avg > qAvg
+                        case .mostEvidence:
+                            // 证据最多优先；相同证据取更靠后的终点（读到哪里指哪里）
+                            better = !qFound || mc > qMatched || (mc == qMatched && lo + jj > qEnd)
+                        }
+                        if better {
+                            qFound = true
+                            qAvg = avg
+                            qEnd = lo + jj
+                            qMatched = mc
+                            qConsumed = i
+                        }
+                    }
                 }
             }
         }

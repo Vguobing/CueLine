@@ -14,18 +14,28 @@ struct CueLineApp: App {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Query private var allScripts: [ScriptItem]
+    @State private var tab = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LibraryView()
                 .tabItem { Label("稿件库", systemImage: "doc.text") }
+                .tag(0)
             PrompterTabView()
                 .tabItem { Label("提词", systemImage: "rectangle.and.text.magnifyingglass") }
+                .tag(1)
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape") }
+                .tag(2)
         }
         .onAppear {
             seedSamplesIfNeeded()
+            #if DEBUG
+            if VoiceTestHarness.isActive {
+                VoiceTestHarness.prepareAndSelect(context)
+                tab = 1 // 自动验证：直接进提词页
+            }
+            #endif
             // 打开 App 即自动准备语音引擎（用户无感，PRD 隐私与易用要求）
             VoiceModelPreheater.shared.preheatIfNeeded()
         }

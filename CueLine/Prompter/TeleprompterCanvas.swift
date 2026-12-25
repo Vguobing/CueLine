@@ -17,9 +17,10 @@ struct TeleprompterCanvas: View {
         let showAnchor = !vm.isRunning
 
         ZStack(alignment: .topLeading) {
-            if showAnchor, br != nil {
+            // 锚点条（未跟读时米金色）/ 跟读中淡白微亮条——两种状态都有可见的运动锚
+            if br != nil {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Self.anchorColor.opacity(0.85))
+                    .fill(showAnchor ? Self.anchorColor.opacity(0.85) : Color.white.opacity(0.12))
                     .frame(height: lh * 0.72)
                     .padding(.horizontal, 4)
                     .offset(y: CGFloat(cursorLine) * lh + lh * 0.14 - vm.scroller.offset)
