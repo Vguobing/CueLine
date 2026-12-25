@@ -24,7 +24,11 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape") }
         }
-        .onAppear { seedSamplesIfNeeded() }
+        .onAppear {
+            seedSamplesIfNeeded()
+            // 打开 App 即自动准备语音引擎（用户无感，PRD 隐私与易用要求）
+            VoiceModelPreheater.shared.preheatIfNeeded()
+        }
     }
 
     /// 首次启动预置两篇示例稿，打开即测

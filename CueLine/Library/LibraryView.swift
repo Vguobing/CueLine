@@ -58,12 +58,27 @@ struct LibraryView: View {
         List {
             ForEach(filtered) { item in
                 NavigationLink(value: item.id) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title).font(.headline)
-                        Text(item.content.prefix(40).replacingOccurrences(of: "\n", with: " "))
-                            .font(.caption).foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.title).font(.headline)
+                            Text(item.content.prefix(40).replacingOccurrences(of: "\n", with: " ") + (item.content.count > 40 ? "…" : ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        // 可见的编辑按钮（编辑不再藏在左滑手势里）
+                        Button {
+                            editingItem = item
+                        } label: {
+                            Label("编辑", systemImage: "square.and.pencil")
+                                .labelStyle(.iconOnly)
+                                .font(.body)
+                                .foregroundStyle(.blue)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.borderless)
                     }
+                    .contentShape(Rectangle())
                 }
                 .navigationDestination(for: UUID.self) { id in
                     if let item = scripts.first(where: { $0.id == id }) {
@@ -73,8 +88,6 @@ struct LibraryView: View {
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) { delete(item) } label: { Label("删除", systemImage: "trash") }
-                    Button { editingItem = item } label: { Label("编辑", systemImage: "pencil") }
-                    .tint(.blue)
                 }
             }
         }

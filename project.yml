@@ -25,6 +25,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。"
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。"
+        INFOPLIST_KEY_NSCameraUsageDescription: "CueLine 使用前置摄像头显示实时预览，方便你边看镜头边读稿。画面不会被录制或上传。"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

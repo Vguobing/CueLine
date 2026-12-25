@@ -68,6 +68,19 @@ struct PrompterView: View {
                     .font(.caption2)
                     .foregroundStyle(.yellow)
                     .lineLimit(2)
+            } else if !VoiceModelPreheater.shared.statusText.isEmpty {
+                Text(VoiceModelPreheater.shared.statusText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if vm.permissionDenied {
+                Button("去设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .font(.caption.bold())
             }
             Button {
                 vm.showDiagnostics.toggle()
@@ -101,6 +114,12 @@ struct PrompterView: View {
         GeometryReader { geo in
             TimelineView(.animation) { timeline in
                 ZStack(alignment: .top) {
+                    // 前置摄像头预览垫底（只预览不录制；权限被拒时自动降级为黑底提示）
+                    CameraPreviewView()
+                        .ignoresSafeArea()
+                    // 暗色薄纱保证文字可读
+                    Color.black.opacity(0.38)
+                        .ignoresSafeArea()
                     TeleprompterCanvas(vm: vm)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .gesture(
@@ -120,7 +139,10 @@ struct PrompterView: View {
                         .position(y: geo.size.height * vm.readLineFraction)
                 }
             }
-            .onAppear { vm.updateLayout(size: geo.size) }
+            .onAppear {
+                vm.updateLayout(size: geo.size)
+                VoiceModelPreheater.shared.preheatIfNeeded()
+            }
             .onChange(of: geo.size) { _, newSize in vm.updateLayout(size: newSize) }
         }
         .scaleEffect(x: vm.mirrorH ? -1 : 1, y: vm.mirrorV ? -1 : 1)
@@ -129,45 +151,34 @@ struct PrompterView: View {
     // MARK: 控制条
 
     private func controlBar(_ vm: PrompterViewModel) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if vm.showDiagnostics { DiagnosticsPanel(vm: vm) }
-            HStack(spacing: 14) {
-                Picker("模式", selection: Binding(
-                    get: { vm.mode },
-                    set: { newMode in
-                        vm.mode = newMode
-                        if newMode == .voice { vm.startVoice() } else { vm.stopVoice() }
-                    }
-                )) {
-                    ForEach(PrompterViewModel.Mode.allCases) { m in Text(m.rawValue).tag(m) }
+            HStack(alignment: .center, spacing: 24) {
+                Button { vm.jumpLine(-1) } label: {
+                    Image(systemName: "arrow.up.to.line")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
                 }
-                .pickerStyle(.segmented)
-            }
-            .padding(.horizontal)
-            HStack(spacing: 18) {
-                Button { vm.jumpLine(-1) } label: { Image(systemName: "arrow.up.to.line") }
-                    .disabled(vm.mode == .voice && vm.isEngineActive)
-                Button { vm.jumpLine(1) } label: { Image(systemName: "arrow.down.to.line") }
-                    .disabled(vm.mode == .voice && vm.isEngineActive)
                 Spacer()
                 Button {
-                    if vm.isRunning { vm.stopVoice() } else {
-                        if vm.mode == .voice { vm.startVoice() }
-                        else { vm.isRunning = true }
-                    }
+                    if vm.isRunning { vm.stopVoice() } else { vm.startVoice() }
                 } label: {
-                    Image(systemName: vm.isRunning ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 44))
+                    Image(systemName: vm.isRunning ? "stop.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(vm.isRunning ? Color.red : Color.yellow)
                 }
                 Spacer()
-                Button { vm.reset() } label: { Image(systemName: "arrow.counterclockwise") }
+                Button { vm.reset() } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                }
             }
-            .font(.title2)
-            .padding(.horizontal)
-            .padding(.bottom, 4)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 6)
         }
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial)
+        .padding(.vertical, 8)
+        .background(.black.opacity(0.55))
     }
 }
 

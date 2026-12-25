@@ -32,6 +32,7 @@ final class PrompterViewModel {
     var isEngineActive = false // 语音后端是否已启动
     var isDragging = false     // 手指是否正拖动稿件
     var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
+    var permissionDenied = false // 权限被拒时显示「去设置」按钮
 
     /// 游标当前所在行（诊断面板用）
     var lineOfCursor: Int {
@@ -166,9 +167,12 @@ final class PrompterViewModel {
             let ok = await requestPermissions()
             guard !Task.isCancelled else { return }
             if !ok {
-                statusMessage = "麦克风或语音识别权限被拒绝，请在「设置 → CueLine」中开启后重试。"
+                permissionDenied = true
+                statusMessage = "麦克风或语音识别权限被拒绝"
+                print("[CueLine] 权限被拒，无法启动语音")
                 return
             }
+            permissionDenied = false
             startBackend()
         }
     }
@@ -214,11 +218,13 @@ final class PrompterViewModel {
 
         if #available(iOS 26.0, *) {
             let analyzer = SpeechAnalyzerBackend()
+            print("[CueLine] 尝试启动 SpeechAnalyzer 引擎")
             let started = analyzer.start(
                 locale: Locale(identifier: "zh-CN"), contextualStrings: vocab,
                 onCumulative: onCumulative, onLevel: onLevel,
                 onModelNeeded: { [weak self] in
                     self?.statusMessage = "正在下载端侧语音模型（首次约需几分钟，请保持 Wi-Fi）…"
+                    print("[CueLine] SpeechAnalyzer：模型未安装，开始下载")
                 },
                 onModelProgress: { [weak self] p in
                     self?.statusMessage = String(format: "语音模型下载中 %.0f%%…", p * 100)
@@ -226,12 +232,14 @@ final class PrompterViewModel {
                 onFinal: {}, onUnavailable: onUnavailable, onError: onError
             )
             if started {
+                print("[CueLine] SpeechAnalyzer 引擎已提交启动")
                 backend = analyzer
                 isEngineActive = true
                 isRunning = true
                 UIApplication.shared.isIdleTimerDisabled = true // F-08 屏幕常亮
                 return
             }
+            print("[CueLine] SpeechAnalyzer 拒绝启动（isAvailable=false）")
         }
         // iOS < 26 或 Analyzer 拒绝：直接 SF
         startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError)
@@ -251,11 +259,13 @@ final class PrompterViewModel {
             onFinal: {}, onUnavailable: {}, onError: onError
         )
         if started {
+            print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
             backend = sf
             isEngineActive = true
             isRunning = true
             UIApplication.shared.isIdleTimerDisabled = true
         } else {
+            print("[CueLine] SFSpeechRecognizer 启动失败")
             handleError("语音识别无法启动（请检查麦克风权限与系统语言支持）")
         }
     }
@@ -285,6 +295,7 @@ final class PrompterViewModel {
         lastCumulative = text
         statusMessage = ""
         engine.consume(cumulative: text, at: Date())
+        print("[CueLine] 识别增量: \"\(text.suffix(24))\" 游标=\(engine.cursor) 状态=\(engine.state.rawValue)")
     }
 
     /// 稿件词表偏置：去重后按长度取最能代表稿件的词（专名/术语优先）

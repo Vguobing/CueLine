@@ -14,7 +14,9 @@
 		5D29FEB5D311FE40E2DA1E64 /* PrompterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */; };
 		7C3A6156399F099FE4258756 /* TeleprompterCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592D27FA0B66986031CCC0D5 /* TeleprompterCanvas.swift */; };
 		813AFF856C942AD12A1FC768 /* ScriptEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */; };
+		861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */; };
 		ABB4FC955265488254D55686 /* SampleScripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D354C2C4FBEC2A1F49FA1CD1 /* SampleScripts.swift */; };
+		B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */; };
 		C125C05B27D814512F23E35C /* PrompterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */; };
 		DC356C0D38B6CA76669BE1A1 /* PrompterTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72E6562C446F5091A57C43D6 /* PrompterTabView.swift */; };
 		E219BF4B8E5D381C431B182F /* SpeechBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */; };
@@ -24,7 +26,9 @@
 
 /* Begin PBXFileReference section */
 		0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterView.swift; sourceTree = "<group>"; };
+		0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
 		0F58E1C9F4044BA6A229CE92 /* ScriptEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEditorView.swift; sourceTree = "<group>"; };
+		2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModelPreheater.swift; sourceTree = "<group>"; };
 		557307D067D88D5DEEE9D5C7 /* PrompterViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrompterViewModel.swift; sourceTree = "<group>"; };
 		592D27FA0B66986031CCC0D5 /* TeleprompterCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleprompterCanvas.swift; sourceTree = "<group>"; };
 		5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBreaker.swift; sourceTree = "<group>"; };
@@ -54,6 +58,7 @@
 		0D5A89AFA459DE688EFF61D7 /* Prompter */ = {
 			isa = PBXGroup;
 			children = (
+				0BD5D58EB61A1D8B050ED5AD /* CameraPreviewView.swift */,
 				5A1266FB5CCD848C9EEB8B8A /* LineBreaker.swift */,
 				72E6562C446F5091A57C43D6 /* PrompterTabView.swift */,
 				0B3E4CE2B421499C2F34BDAC /* PrompterView.swift */,
@@ -131,6 +136,7 @@
 			isa = PBXGroup;
 			children = (
 				6BECEACC140AEF64FF5876AF /* SpeechBackend.swift */,
+				2E099C3C799FFDBBCDCE8592 /* VoiceModelPreheater.swift */,
 			);
 			path = Voice;
 			sourceTree = "<group>";
@@ -215,6 +221,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8CD2DE7E6B1610ABCC1316C /* CameraPreviewView.swift in Sources */,
 				E7417E80CFE031D8B7E555C2 /* CueLineApp.swift in Sources */,
 				EB53DDDBB149DD08EB7A683E /* LibraryView.swift in Sources */,
 				5B8BDCEF0389ACE137476ECD /* LineBreaker.swift in Sources */,
@@ -227,6 +234,7 @@
 				1912AFFA48FD17AC242428AB /* SettingsView.swift in Sources */,
 				E219BF4B8E5D381C431B182F /* SpeechBackend.swift in Sources */,
 				7C3A6156399F099FE4258756 /* TeleprompterCanvas.swift in Sources */,
+				861C92A16BEEC1EE2A59D57C /* VoiceModelPreheater.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -241,6 +249,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，方便你边看镜头边读稿。画面不会被录制或上传。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -323,6 +332,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 7BAF5RL593;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "CueLine 使用前置摄像头显示实时预览，方便你边看镜头边读稿。画面不会被录制或上传。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
