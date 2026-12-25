@@ -1,5 +1,13 @@
 import Foundation
 
+// MARK: - 跟读状态
+
+public enum FollowState: String, Sendable {
+    case following = "跟随中"
+    case waiting = "等待中"
+    case finished = "已读完"
+}
+
 /// 引擎事件（诊断面板用，PRD 3.1）
 public struct EngineEvent: Identifiable, Sendable {
     public enum Kind: String, Sendable {
@@ -33,11 +41,12 @@ public struct DiagnosticsSnapshot: Sendable {
 ///
 /// Phase 4 清理：旧 DP 对齐入口 `consume(cumulative:at:)` / `consumeFull(cumulative:at:)` 已删除
 /// （V0.0.042 起「识别→光标」走 `FollowMatcher.follow` + `setCursor`）。
-/// 现仅保留 App 仍在用的控制与诊断接口：init / params / cursor / state /
+/// 现仅保留 App 仍在用的控制与诊断接口：init / cursor / state /
 /// setCursor / takeover / reset / diagnostics。
 public final class FollowEngine: @unchecked Sendable {
+    /// 静音冻结兜底（只显示状态，永不推进）
+    public static let silenceFreezeSeconds: Double = 1.2
     public let script: ScriptIndex
-    public var params: TuningParams
 
     /// 阅读游标：下一个未读 token 索引
     public private(set) var cursor: Int = 0
@@ -52,9 +61,8 @@ public final class FollowEngine: @unchecked Sendable {
     private var events: [EngineEvent] = []
     private let lock = NSLock()
 
-    public init(script: String, params: TuningParams = .balanced) {
+    public init(script: String) {
         self.script = ScriptIndex(rawText: script)
-        self.params = params
     }
 
     // MARK: - 手动接管（PRD F-05：松手后语音追踪从新位置续接）
@@ -98,7 +106,7 @@ public final class FollowEngine: @unchecked Sendable {
         defer { lock.unlock() }
         let silent: Bool
         if let last = lastSpeechAt {
-            silent = now.timeIntervalSince(last) >= params.silenceFreezeSeconds
+            silent = now.timeIntervalSince(last) >= Self.silenceFreezeSeconds
         } else {
             silent = true
         }
