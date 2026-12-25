@@ -579,4 +579,22 @@ final class DouyinReviewUITests: XCTestCase {
         shot("04_列表_滑回最左")
         dumpCells("列表_滑回最左")
     }
+
+    // MARK: - P99 收尾：关闭美颜面板并尝试回抖音首页（不动其它状态）
+
+    func testBeauty_P99_LeaveToHome() {
+        douyin.activate()
+        sleep(1)
+        shot("99_收尾_当前")
+        let closePanel = douyin.buttons["关闭面板"].firstMatch
+        print("[DY] P99 关闭面板 exists=\(closePanel.exists) hittable=\(closePanel.exists && closePanel.isHittable)")
+        if closePanel.exists && closePanel.isHittable { closePanel.tap(); sleep(1) }
+        shot("99_收尾_关面板后")
+        let close = douyin.buttons["关闭"].firstMatch
+        print("[DY] P99 关闭(返回) exists=\(close.exists) frame=\(close.exists ? "\(close.frame)" : "-")")
+        if close.exists && close.isHittable { close.tap(); sleep(2) }
+        shot("99_收尾_点关闭后")
+        dumpControls("收尾")
+        print("[DY] P99 slider=\(readSlider())")
+    }
 }
