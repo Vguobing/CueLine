@@ -22,6 +22,8 @@ protocol SpeechBackend: AnyObject {
         onError: @escaping @MainActor (String) -> Void
     ) -> Bool
 
+    /// 音频链路（麦克风 tap）真正就绪后回调；失败则不会调用，由 onUnavailable/onError 上报
+    var onReady: (@MainActor () -> Void)? { get set }
     func stop()
 }
 
@@ -40,6 +42,16 @@ enum MicLevel {
     }
 }
 
+/// 音量上报节流状态：每次识别会话独立实例，避免全局静态状态串扰
+final class MicThrottleState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _lastSent: TimeInterval = 0
+    var lastSent: TimeInterval {
+        get { lock.lock(); defer { lock.unlock() }; return _lastSent }
+        set { lock.lock(); defer { lock.unlock() }; _lastSent = newValue }
+    }
+}
+
 // MARK: - SFSpeechRecognizer 路径（iOS 17~25 全量可用，iOS 26 兜底）
 
 @MainActor
@@ -49,7 +61,7 @@ final class SFSpeechBackend: SpeechBackend {
     private nonisolated(unsafe) var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var audioEngine: AVAudioEngine?
-    private nonisolated(unsafe) static var lastLevelSentAt: TimeInterval = 0
+    var onReady: (@MainActor () -> Void)?
 
     init() {}
 
@@ -94,7 +106,12 @@ final class SFSpeechBackend: SpeechBackend {
             }
         }
 
-        guard startAudioTap(request: request, onLevel: onLevel) else { stop(); return false }
+        guard startAudioTap(request: request, onLevel: onLevel) else {
+            print("[CueLine] SFSpeech 麦克风 tap 启动失败")
+            stop(); return false
+        }
+        print("[CueLine] SFSpeech 麦克风 tap 已就绪")
+        Task { @MainActor in onReady?() }
         return true
     }
 
@@ -107,18 +124,19 @@ final class SFSpeechBackend: SpeechBackend {
         guard format.sampleRate > 0 else { return false }
         // @Sendable + nonisolated(unsafe)：音频回调跑在渲染队列（Apple 文档保证 append 线程安全）
         nonisolated(unsafe) let tapRequest = request
-        nonisolated(unsafe) let lastSent = Self.lastLevelSentAt
+        let state = MicThrottleState()
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable buffer, _ in
             tapRequest.append(buffer)
             // 音量条节流：最多每 0.12s 上报一次
             let now = ProcessInfo.processInfo.systemUptime
-            if now - lastSent > 0.12 {
-                Self.lastLevelSentAt = now
+            if now - state.lastSent > 0.12 {
+                state.lastSent = now
                 let peak = MicLevel.peak(of: buffer)
                 Task { @MainActor in onLevel(peak) }
             }
         }
         do { try engine.start() } catch {
+            print("[CueLine] SFSpeech AVAudioEngine.start 失败: \(error)")
             input.removeTap(onBus: 0)
             return false
         }
@@ -153,7 +171,7 @@ final class SpeechAnalyzerBackend: SpeechBackend {
     private var bringUpTask: Task<Void, Never>?
     private var stopped = false
     private var analyzerEngine: AVAudioEngine?
-    private nonisolated(unsafe) static var lastLevelSentAt: TimeInterval = 0
+    var onReady: (@MainActor () -> Void)?
 
     init() {}
 
@@ -252,7 +270,9 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             // 关键：回灌不走麦克风，但 SpeechAnalyzer 依赖已激活的音频会话才能产出结果
             // （此前靠相机音频输入的副作用激活，挪走后必须显式激活）
             AudioSessionCoordinator.shared.claimCapture()
+            print("[CueLine] ⚠️ DEBUG 音频回灌模式（非麦克风路径）")
             Self.startFileFeed(url: feedURL, analyzerFormat: analyzerFormat, into: continuation)
+            Task { @MainActor in onReady?() }
         } else if startAudioTap(analyzerFormat: analyzerFormat, into: continuation, onLevel: onLevel) {
             // 麦克风就绪
         } else {
@@ -318,11 +338,12 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         nonisolated(unsafe) let tapConverter = converter
         nonisolated(unsafe) let tapFormat = analyzerFormat
         nonisolated(unsafe) let tapContinuation = continuation
-        nonisolated(unsafe) let lastSent = Self.lastLevelSentAt
-        input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { @Sendable buffer, _ in
+        let throttle = MicThrottleState()
+        print("[CueLine] 麦克风 tap 安装: mic=\(micFormat.sampleRate)Hz -> analyzer=\(analyzerFormat.sampleRate)Hz converter=\(converter != nil)")
+        input.installTap(onBus: 0, bufferSize: 4096, format: micFormat) { @Sendable buffer, _ in
             let now = ProcessInfo.processInfo.systemUptime
-            if now - lastSent > 0.12 {
-                Self.lastLevelSentAt = now
+            if now - throttle.lastSent > 0.12 {
+                throttle.lastSent = now
                 let peak = MicLevel.peak(of: buffer)
                 Task { @MainActor in onLevel(peak) }
             }
@@ -334,10 +355,13 @@ final class SpeechAnalyzerBackend: SpeechBackend {
             tapContinuation.yield(AnalyzerInput(buffer: converted))
         }
         do { try engine.start() } catch {
+            print("[CueLine] SpeechAnalyzer AVAudioEngine.start 失败: \(error)")
             input.removeTap(onBus: 0)
             return false
         }
         analyzerEngine = engine
+        print("[CueLine] SpeechAnalyzer 麦克风 tap 已就绪")
+        Task { @MainActor in onReady?() }
         return true
     }
 
@@ -416,8 +440,7 @@ final class SpeechAnalyzerBackend: SpeechBackend {
         let monitor = Task { [weak self] in
             while !Task.isCancelled {
                 await MainActor.run {
-                    let total = Double(max(request.progress.totalUnitCount, 1))
-                    progress(Double(request.progress.fractionCompleted) / total)
+                    progress(request.progress.fractionCompleted)
                 }
                 try? await Task.sleep(for: .milliseconds(500))
             }

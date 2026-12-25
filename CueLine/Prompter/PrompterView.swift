@@ -90,7 +90,9 @@ struct PrompterView: View {
     @ViewBuilder
     private func statusMessage(_ vm: PrompterViewModel) -> some View {
         Group {
-            if !vm.statusMessage.isEmpty {
+            if vm.isVoicePreparing {
+                Text("正在准备语音识别…")
+            } else if !vm.statusMessage.isEmpty {
                 Text(vm.statusMessage)
             } else if !CameraManager.shared.statusText.isEmpty {
                 Text(CameraManager.shared.statusText)
@@ -264,6 +266,15 @@ struct TeleprompterPanel: View {
                 TeleprompterCanvas(vm: vm)
                     .frame(height: vm.panelSize.height - 29) // 文字区高度在面板内部锁死
                     .clipped() // 改-5：文字绝不溢出浮窗
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 8)
+                            .onChanged { value in
+                                vm.dragStartedIfNeeded()
+                                vm.dragChanged(value.translation)
+                            }
+                            .onEnded { _ in vm.dragFinishedIfNeeded() }
+                    )
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
@@ -283,12 +294,12 @@ struct TeleprompterPanel: View {
         .overlay(alignment: .bottomTrailing) {
             // ⑧ 跟读开关：收进框内右下角（改-4），开=红声波 / 关=白声波，图标不换
             Button {
-                if vm.isRunning {
+                if vm.isRunning || vm.isVoicePreparing {
                     vm.stopVoice()
                     vm.showToast("语音跟踪已关闭")
                 } else {
                     vm.startVoice()
-                    vm.showToast("语音跟踪已开启")
+                    vm.showToast("正在启动语音跟读…")
                 }
             } label: {
                 ZStack {
@@ -313,8 +324,8 @@ struct TeleprompterPanel: View {
 
     private var controlPill: some View {
         HStack(spacing: 8) {
-            panelButton("arrow.up.to.line") { vm.jumpLine(-1) }
-            panelButton("arrow.down.to.line") { vm.jumpLine(1) }
+            panelButton("arrow.up.to.line") { vm.jumpToTop() }
+            panelButton("arrow.down.to.line") { vm.jumpToEnd() }
             panelButton("arrow.counterclockwise") { vm.reset() }
             panelButton("textformat.size.smaller") { vm.setFontSize(vm.fontSize - 2) }
             panelButton("textformat.size.larger") { vm.setFontSize(vm.fontSize + 2) }
@@ -322,6 +333,7 @@ struct TeleprompterPanel: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Capsule().fill(.white.opacity(0.92)))
+        .contentShape(Capsule())
     }
 
     private func panelButton(_ icon: String, action: @escaping () -> Void) -> some View {
@@ -330,7 +342,9 @@ struct TeleprompterPanel: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.black.opacity(0.75))
                 .frame(width: 40, height: 34)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 }
 

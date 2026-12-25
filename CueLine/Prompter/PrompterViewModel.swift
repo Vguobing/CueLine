@@ -32,6 +32,7 @@ final class PrompterViewModel {
     var showDiagnostics = false
     var statusMessage = ""
     var isEngineActive = false // 语音后端是否已启动
+    var isVoicePreparing = false // 语音链路准备中（模型下载 / tap 安装）
     var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
     var permissionDenied = false // 权限被拒时显示「去设置」按钮
     var toast: String = ""     // 短提示（如「语音跟踪已开启」，1.6 秒自动消失）
@@ -144,12 +145,15 @@ final class PrompterViewModel {
         max(0, contentHeight - panelSize.height + 40)
     }
 
+    /// 当前阅读行在浮窗内的锚点位置（全 App 唯一口径）
+    func readLineOffset() -> CGFloat { panelSize.height / 2 }
+
     /// 游标 → 滚动目标：让当前阅读行停在浮窗竖直居中处
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
         let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - panelSize.height / 2)
+        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readLineOffset())
     }
 
     // MARK: - 每帧驱动（TimelineView 调用）
@@ -197,7 +201,7 @@ final class PrompterViewModel {
 
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let readY = viewportSize.height * readLineFraction
+        let readY = readLineOffset()
         let line = Int((scroller.offset + readY) / lineHeight)
         let clampedLine = max(0, min(line, br.lines.count - 1))
         let firstToken = br.lines[clampedLine].first ?? 0
@@ -267,19 +271,30 @@ final class PrompterViewModel {
             print("[CueLine] 引擎错误: \(msg)")
             self?.handleError(msg)
         }
+        let onReady: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.isVoicePreparing = false
+            self.isEngineActive = true
+            self.isRunning = true
+            self.statusMessage = ""
+            UIApplication.shared.isIdleTimerDisabled = true
+            print("[CueLine] 语音链路就绪，跟读已激活")
+        }
         let onUnavailable: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
             print("[CueLine] SpeechAnalyzer 不可用，回退 SF")
             // 新引擎彻底不可用（机型/地区不支持等）→ 回退 SF
             self.backend?.stop()
             self.backend = nil
+            self.isVoicePreparing = false
             self.statusMessage = "端侧新引擎不可用，已回退兼容引擎。"
-            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError)
+            self.startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError, onReady: onReady)
         }
 
         if #available(iOS 26.0, *) {
             let analyzer = SpeechAnalyzerBackend()
             print("[CueLine] 尝试启动 SpeechAnalyzer 引擎")
+            analyzer.onReady = onReady
             let started = analyzer.start(
                 locale: Locale(identifier: "zh-CN"), contextualStrings: vocab,
                 onCumulative: onCumulative, onLevel: onLevel,
@@ -293,27 +308,30 @@ final class PrompterViewModel {
                 onFinal: {}, onUnavailable: onUnavailable, onError: onError
             )
             if started {
-                print("[CueLine] SpeechAnalyzer 引擎已提交启动")
+                print("[CueLine] SpeechAnalyzer 引擎已提交启动，等待麦克风 tap 就绪")
                 backend = analyzer
                 analyzerMode = true
-                isEngineActive = true
-                isRunning = true
-                UIApplication.shared.isIdleTimerDisabled = true // F-08 屏幕常亮
+                isVoicePreparing = true
+                isEngineActive = false
+                isRunning = false
+                statusMessage = "正在准备语音识别…"
                 return
             }
             print("[CueLine] SpeechAnalyzer 拒绝启动（isAvailable=false）")
         }
         // iOS < 26 或 Analyzer 拒绝：直接 SF
-        startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError)
+        startSFFallback(vocabulary: vocab, onCumulative: onCumulative, onLevel: onLevel, onError: onError, onReady: onReady)
     }
 
     private func startSFFallback(
         vocabulary: [String],
         onCumulative: @escaping @MainActor (String) -> Void,
         onLevel: @escaping @MainActor (Float) -> Void,
-        onError: @escaping @MainActor (String) -> Void
+        onError: @escaping @MainActor (String) -> Void,
+        onReady: @escaping @MainActor () -> Void
     ) {
         let sf = SFSpeechBackend()
+        sf.onReady = onReady
         let started = sf.start(
             locale: Locale(identifier: "zh-CN"), contextualStrings: vocabulary,
             onCumulative: onCumulative, onLevel: onLevel,
@@ -324,6 +342,7 @@ final class PrompterViewModel {
             print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
             backend = sf
             analyzerMode = false
+            isVoicePreparing = false
             isEngineActive = true
             isRunning = true
             UIApplication.shared.isIdleTimerDisabled = true
@@ -336,6 +355,7 @@ final class PrompterViewModel {
     func stopVoice() {
         backend?.stop()
         backend = nil
+        isVoicePreparing = false
         isEngineActive = false
         isRunning = false
         state = .waiting
@@ -415,7 +435,7 @@ final class PrompterViewModel {
         guard dragMagnitude >= 24 else { return }
         guard let br = breakResult, !br.lines.isEmpty else { return }
         // 松手后语音追踪从新位置续接（PRD F-05）
-        let line = max(0, min(Int((scroller.offset + panelSize.height / 2) / lineHeight), br.lines.count - 1))
+        let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         state = .following
@@ -442,12 +462,30 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    func reset() {
+    /// 一键置顶：停掉旧语音状态，把游标与滚动一起归零
+    func jumpToTop() {
+        stopVoice()
         engine.reset()
         scroller.reset()
         lastCumulative = ""
         lastTickDate = nil
         state = .waiting
+        showToast("已回到开头")
+    }
+
+    /// 一键到尾：把游标与滚动一起置到末尾
+    func jumpToEnd() {
+        guard let br = breakResult, !br.lines.isEmpty else { return }
+        stopVoice()
+        let lastToken = max(0, scriptIndex.tokens.count - 1)
+        engine.takeover(cursor: lastToken, currentCumulative: "")
+        scroller.seek(to: maxOffset(), maxOffset: maxOffset())
+        lastTickDate = nil
+        showToast("已跳到末尾（共 \(br.lines.count) 行）")
+    }
+
+    func reset() {
+        jumpToTop()
     }
 
     /// 稿件更新后重建索引
