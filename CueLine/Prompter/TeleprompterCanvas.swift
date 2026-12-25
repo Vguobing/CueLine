@@ -50,6 +50,11 @@ struct TeleprompterCanvas: View {
             .offset(y: CGFloat(first) * lh - vm.scroller.offset)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("cueCanvas")
+        #if DEBUG
+        .accessibilityLabel("offset-\(Int(vm.scroller.offset)) cursor-\(vm.engine.cursor) run-\(vm.isRunning) mode-\(vm.mode.rawValue)") // UI 测试探针
+        #endif
     }
 
     /// 行文本着色：锚点行深色字压米金底；跟读中全白；已读行灰

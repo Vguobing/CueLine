@@ -32,6 +32,11 @@ struct CameraPreviewView: View {
     }
 
     private func checkPermission() {
+        // UI 测试模式：跳过相机（权限弹窗会堵死 UI 自动化）
+        if ProcessInfo.processInfo.arguments.contains("-uiTestMode") {
+            permissionGranted = false
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             permissionGranted = true

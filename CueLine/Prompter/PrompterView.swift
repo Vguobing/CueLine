@@ -43,6 +43,18 @@ struct PrompterView: View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 statusBar(vm)
+                // 状态提示 Toast（固定行：出现/消失不影响布局；UI 测试模式存活 10s 便于断言）
+                ZStack {
+                    if !vm.toast.isEmpty {
+                        Text(vm.toast)
+                            .font(.footnote.bold())
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Capsule().fill(Color.black.opacity(0.78)))
+                            .foregroundStyle(.white)
+                            .accessibilityIdentifier("toast")
+                    }
+                }
+                .frame(height: 36)
                 teleprompterArea(vm)
             }
             // 录制控件悬浮在画面底部，不占 TabView 也不挤压提词区
@@ -136,32 +148,25 @@ struct PrompterView: View {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
 
-                // 提词浮窗（尺寸在面板内部锁死；offset 只挪位置不改布局提议——结构上不可能溢出）
+                // 提词浮窗（原生 padding 布局定位：无障碍框=视觉框=点击框，三者合一）
                 TeleprompterPanel(vm: vm)
-                    .frame(width: vm.panelSize.width, height: vm.panelSize.height + 62, alignment: .top)
-                    .offset(
-                        x: vm.panelCenter.x - geo.size.width / 2,
-                        y: vm.panelCenter.y - geo.size.height / 2
-                    )
+                    .padding(.top, vm.panelTopPadding)
 
                 // 诊断面板：悬浮层，盖在画面上，不挤动布局（改-3）
                 if vm.showDiagnostics {
                     DiagnosticsPanel(vm: vm)
                         .frame(width: geo.size.width - 40)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.85)))
-                        .position(x: geo.size.width / 2, y: geo.size.height * 0.78)
                 }
 
                 // 状态提示 Toast
-                if !vm.toast.isEmpty {
-                    Text(vm.toast)
-                        .font(.footnote.bold())
-                        .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(Capsule().fill(Color.black.opacity(0.78)))
-                        .foregroundStyle(.white)
-                        .position(x: vm.panelCenter.x,
-                                  y: min(geo.size.height - 130, vm.panelCenter.y + vm.panelSize.height / 2 + 56))
-                }
+                #if DEBUG
+                Text("CUR \(vm.engine.cursor)/\(vm.scriptIndex.tokens.count) OFF \(Int(vm.scroller.offset)) RUN \(vm.isRunning) MODE \(vm.mode.rawValue) STATE \(vm.state.rawValue)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.yellow)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    #endif
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
@@ -230,6 +235,7 @@ struct PrompterView: View {
                             .frame(width: 62, height: 62)
                     }
                 }
+                .accessibilityIdentifier("recordButton")
             }
         }
         .padding(.horizontal, 24)
@@ -267,22 +273,15 @@ struct TeleprompterPanel: View {
                         .onChanged { value in vm.movePanel(by: value.translation) }
                         .onEnded { _ in vm.panelDragBase = nil }
                 )
-            TimelineView(.animation) { context in
+            // 固定周期时间线：确定性每 16ms 走一帧驱动滚动引擎
+            // （.animation 调度在画面静止时会暂停，导致滚动引擎停转——「文字从不动」的元凶之一）
+            TimelineView(.periodic(from: .now, by: 0.016)) { context in
                 // 关键接线：每帧驱动滚动控制器
                 let _ = vm.tick(now: context.date)
                 TeleprompterCanvas(vm: vm)
                     // 底部预留跟读开关空间（42+10），避免最后一行文字被按钮压住
                     .frame(height: vm.panelSize.height - 29 - 52)
                     .clipped() // 改-5：文字绝不溢出浮窗
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { value in
-                                vm.dragStartedIfNeeded()
-                                vm.dragChanged(value.translation)
-                            }
-                            .onEnded { _ in vm.dragFinishedIfNeeded() }
-                    )
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .black, location: 0),
@@ -291,6 +290,45 @@ struct TeleprompterPanel: View {
                         ], startPoint: .top, endPoint: .bottom)
                     )
             }
+            // 手势挂在稳定的 TimelineView 节点上：
+            // TimelineView 每帧重建内容，挂在内容里的拖动手势跟踪到一半就被销毁（滑动失灵真凶）
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        vm.dragStartedIfNeeded()
+                        vm.dragChanged(value.translation)
+                    }
+                    .onEnded { _ in vm.dragFinishedIfNeeded() }
+            )
+            .overlay(alignment: .bottomTrailing) {
+                // ⑧ 跟读开关：框内右下角原生行布局（无障碍框=视觉框，XCUITest 可靠点按）
+                Button {
+                    if vm.isRunning || vm.isVoicePreparing {
+                        vm.stopVoice()
+                        vm.showToast("语音跟踪已关闭")
+                    } else {
+                        vm.startVoice()
+                        vm.showToast("正在启动语音跟读…")
+                    }
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(vm.isRunning
+                                  ? Color(red: 0.92, green: 0.36, blue: 0.32)
+                                  : Color.white.opacity(0.85))
+                        Image(systemName: "waveform")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
+                            .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
+                    }
+                    .frame(width: 42, height: 42)
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                }
+                .accessibilityIdentifier("voiceToggle")
+                .padding(.trailing, 10)
+                .padding(.bottom, 10)
+            }
         }
         .frame(width: vm.panelSize.width, height: vm.panelSize.height)
         .background(
@@ -298,44 +336,17 @@ struct TeleprompterPanel: View {
                 .fill(Color.black.opacity(0.55))
         )
         .clipped() // 整个面板整体裁剪（双保险）
-        .overlay(alignment: .bottomTrailing) {
-            // ⑧ 跟读开关：收进框内右下角（改-4），开=红声波 / 关=白声波，图标不换
-            Button {
-                if vm.isRunning || vm.isVoicePreparing {
-                    vm.stopVoice()
-                    vm.showToast("语音跟踪已关闭")
-                } else {
-                    vm.startVoice()
-                    vm.showToast("正在启动语音跟读…")
-                }
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(vm.isRunning
-                              ? Color(red: 0.92, green: 0.36, blue: 0.32)
-                              : Color.white.opacity(0.85))
-                    Image(systemName: "waveform")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
-                        .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
-                }
-                .frame(width: 42, height: 42)
-                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-            }
-            .padding(.trailing, 10)
-            .padding(.bottom, 10)
-        }
     }
 
     // MARK: 工具胶囊（改-2：移除播放/暂停键，跟读开关唯一化）
 
     private var controlPill: some View {
         HStack(spacing: 8) {
-            panelButton("arrow.up.to.line") { vm.jumpToTop() }
-            panelButton("arrow.down.to.line") { vm.jumpToEnd() }
-            panelButton("arrow.counterclockwise") { vm.reset() }
-            panelButton("textformat.size.smaller") { vm.setFontSize(vm.fontSize - 2) }
-            panelButton("textformat.size.larger") { vm.setFontSize(vm.fontSize + 2) }
+            panelButton("arrow.up.to.line", "jumpUp") { vm.jumpToTop() }
+            panelButton("arrow.down.to.line", "jumpDown") { vm.jumpToEnd() }
+            panelButton("arrow.counterclockwise", "resetButton") { vm.reset() }
+            panelButton("textformat.size.smaller", "fontMinus") { vm.setFontSize(vm.fontSize - 2) }
+            panelButton("textformat.size.larger", "fontPlus") { vm.setFontSize(vm.fontSize + 2) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -343,7 +354,7 @@ struct TeleprompterPanel: View {
         .contentShape(Capsule())
     }
 
-    private func panelButton(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func panelButton(_ icon: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
@@ -352,6 +363,7 @@ struct TeleprompterPanel: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
 

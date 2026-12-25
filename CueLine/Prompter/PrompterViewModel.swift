@@ -42,8 +42,9 @@ final class PrompterViewModel {
     func showToast(_ text: String) {
         toast = text
         toastTask?.cancel()
+        let lifetime: Duration = VoiceTestHarness.isUITestMode ? .seconds(10) : .seconds(1.6)
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: lifetime)
             if !Task.isCancelled { toast = "" }
         }
     }
@@ -70,8 +71,9 @@ final class PrompterViewModel {
 
     // MARK: 浮窗（QCam 式）
     var panelSize: CGSize = CGSize(width: 340, height: 280)
-    var panelCenter: CGPoint = CGPoint(x: 200, y: 300)
-    var panelDragBase: CGPoint?
+    /// 浮窗顶部距提词区顶部的距离（原生 padding 定位，拖把手调节）
+    var panelTopPadding: CGFloat = 24
+    var panelDragBase: CGFloat?
     var panelPlaced = false
 
     private(set) var diagnostics: DiagnosticsSnapshot?
@@ -94,7 +96,7 @@ final class PrompterViewModel {
         // QCam 规格：浮窗约占屏宽 86%、屏高 42%
         panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
         if !panelPlaced {
-            panelCenter = CGPoint(x: size.width / 2, y: size.height * 0.30)
+            panelTopPadding = size.height * 0.10
             panelPlaced = true
         }
         rebuildBreakResult()
@@ -110,14 +112,12 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 拖把手移动浮窗（浮窗组 = 录制簇 + 提词框 + 工具胶囊）
+    /// 拖把手上下移动浮窗（浮窗组 = 提词框 + 工具胶囊）
     func movePanel(by translation: CGSize) {
-        if panelDragBase == nil { panelDragBase = panelCenter }
+        if panelDragBase == nil { panelDragBase = panelTopPadding }
         guard let base = panelDragBase else { return }
-        let groupHalfHeight = panelSize.height / 2 + 100
-        let x = max(panelSize.width / 2 + 8, min(viewportSize.width - panelSize.width / 2 - 8, base.x + translation.width))
-        let y = max(groupHalfHeight + 52, min(viewportSize.height - groupHalfHeight - 8, base.y + translation.height))
-        panelCenter = CGPoint(x: x, y: y)
+        let maxY = max(0, viewportSize.height - panelSize.height - 40)
+        panelTopPadding = max(0, min(maxY, base + translation.height))
     }
 
     func applyFontSize() {
@@ -224,6 +224,13 @@ final class PrompterViewModel {
     func startVoice() {
         // 同步幂等：异步权限流程期间重复调用直接忽略（防多实例/多引擎）
         guard !isEngineActive, !isStartingVoice else { return }
+        // UI 测试模式：模拟启动（跳过权限与音频后端，专注验证 UI 机制）
+        if VoiceTestHarness.isUITestMode {
+            isEngineActive = true
+            isRunning = true
+            userWantsVoice = true
+            return
+        }
         userWantsVoice = true
         isStartingVoice = true
         statusMessage = ""
@@ -477,6 +484,7 @@ final class PrompterViewModel {
 
     /// 一键到尾：游标与滚动置到末尾，保持跟读常驻
     func jumpToEnd() {
+        print("[CueLine] jumpToEnd 触发, breakResult=\(breakResult != nil ? "\(breakResult!.lines.count) 行" : "nil")")
         guard let br = breakResult, !br.lines.isEmpty else { return }
         let lastToken = max(0, scriptIndex.tokens.count - 1)
         engine.takeover(cursor: lastToken, currentCumulative: "")

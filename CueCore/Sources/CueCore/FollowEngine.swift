@@ -162,6 +162,8 @@ public final class FollowEngine: @unchecked Sendable {
     /// 天然免疫改写；单调性由 endPos ≥ cursor - backtrack 保证。
     /// 连续无推进计数：全量模式下持续匹配不上时，放宽单调门槛允许强证据回退/前跳
     private var stuckUpdates = 0
+    /// 手动跳转后的单调保持期：期间游标原地等用户读到附近，不被声源拉回
+    private var holdUntil: Date?
 
     public func consumeFull(cumulative: String, at now: Date = Date()) {
         lock.lock()
@@ -184,27 +186,44 @@ public final class FollowEngine: @unchecked Sendable {
         // 连续 4 次更新无推进（环境声污染/误推进卡死）→ 放宽到全稿，用强证据找回真实位置
         stuckUpdates += 1
         let floor: Int
-        if stuckUpdates >= 4 {
+        if let hold = holdUntil, now < hold {
+            // 手动跳转保持期：游标原地等用户读到附近，绝不被声源拉回
+            floor = max(0, cursor - params.backtrack)
+        } else if stuckUpdates >= 4 {
             floor = 0
         } else {
             floor = max(0, cursor - params.backtrack)
         }
-        if let r = result,
-           r.endPos >= floor {
-            let relaxed = stuckUpdates >= 4
-            stuckUpdates = 0
-            cursor = r.endPos
-            state = cursor >= script.tokens.count ? .finished : .following
-            waitingSince = nil
-            lastAdvanceAt = now
-            lastAvgScore = r.avgScore
-            lastMatchedRatio = r.matchedRatio
-            pending.removeAll()
-            appendEvent(.advance, from: r.startPos, to: r.endPos,
-                        detail: String(format: "全量对齐 匹配%d/%d%@", r.matched, r.consumed,
-                                       relaxed ? "（放宽单调找回）" : ""))
+        if let r = result {
+            // 正常推进：满足单调地板
+            let monotonicOK = r.endPos >= floor
+            // 强证据找回：卡死状态下，只有「单次对齐连续匹配 ≥6 token 且均分高」的真实短语
+            // 才允许无视单调地板（环境杂音的 1~2 字误配永远不够格，防止游标瞬移）
+            let strongRecovery = stuckUpdates >= 4 && r.matched >= 6 && r.avgScore >= 1.2
+            if monotonicOK || strongRecovery {
+                let relaxed = monotonicOK ? false : true
+                stuckUpdates = 0
+                cursor = r.endPos
+                state = cursor >= script.tokens.count ? .finished : .following
+                waitingSince = nil
+                lastAdvanceAt = now
+                lastAvgScore = r.avgScore
+                lastMatchedRatio = r.matchedRatio
+                pending.removeAll()
+                appendEvent(.advance, from: r.startPos, to: r.endPos,
+                            detail: String(format: "全量对齐 匹配%d/%d%@", r.matched, r.consumed,
+                                           relaxed ? "（强证据找回）" : ""))
+            } else {
+                // 算法性等待：没有可信锚点就停住（不猜、不抢跑）
+                if state == .following {
+                    state = .waiting
+                    appendEvent(.wait, from: cursor, to: cursor, detail: "全量对齐无新锚点")
+                }
+                if waitingSince == nil && (state == .waiting || state == .lost) {
+                    waitingSince = now
+                }
+            }
         } else {
-            // 算法性等待：没有可信锚点就停住（不猜、不抢跑）
             if state == .following {
                 state = .waiting
                 appendEvent(.wait, from: cursor, to: cursor, detail: "全量对齐无新锚点")
@@ -252,6 +271,7 @@ public final class FollowEngine: @unchecked Sendable {
         recentSpeech.removeAll()
         pending.removeAll()
         stuckUpdates = 0
+        holdUntil = Date().addingTimeInterval(8) // 单调保持期：游标原地等用户读到附近
         appendEvent(.manual, from: old, to: clamped, detail: "手动接管")
     }
 
@@ -267,6 +287,7 @@ public final class FollowEngine: @unchecked Sendable {
         recentSpeech.removeAll()
         pending.removeAll()
         stuckUpdates = 0
+        holdUntil = Date().addingTimeInterval(8)
         appendEvent(.reset, from: 0, to: 0, detail: "重置")
     }
 

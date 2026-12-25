@@ -15,6 +15,11 @@ enum VoiceTestHarness {
         ProcessInfo.processInfo.arguments.contains("-voiceTestAuto")
     }
 
+    /// UI 测试模式：跳过相机预览与权限请求（模拟器无摄像头，权限弹窗会堵死 UI 自动化）
+    static var isUITestMode: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTestMode")
+    }
+
     /// 启动参数 -fontSize N：验证排版用（如 -fontSize 44 测大字溢出）
     static var preferredFontSize: CGFloat? {
         let args = ProcessInfo.processInfo.arguments
