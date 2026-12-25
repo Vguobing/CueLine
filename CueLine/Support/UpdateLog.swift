@@ -11,6 +11,10 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.039", date: "2026-12-26", items: [
+            "项目交接收尾：main 分支合并至 V0.0.038，补齐交接文档（总体交接报告/工作手册/devlog/CHANGELOG）",
+            "新增按钮效果自动化测试（回到开头/末尾/重置探针验证）",
+        ]),
         UpdateEntry(version: "V0.0.038", date: "2026-12-26", items: [
             "★ 滚动重构为标准滚动：文字能拉到最顶（看到开头）和最底（看到结尾），不管字体大小",
             "跟读时当前行仍固定在框中间偏上（约 40%），眼神不扫；开头时第一行贴框顶",
