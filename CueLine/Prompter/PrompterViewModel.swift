@@ -86,11 +86,7 @@ final class PrompterViewModel {
     }
 
     /// 游标当前所在行（诊断面板用）
-    var lineOfCursor: Int {
-        guard let br = breakResult, !br.lines.isEmpty, scriptIndex.tokens.count > 0 else { return 0 }
-        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
-        return engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-    }
+    var lineOfCursor: Int { cursorLineIndex() }
 
     // MARK: 布局参数（显示设置面板 / 设置页可调，key 与 SettingsView @AppStorage 同名）
     var fontSize: CGFloat = 33             // 「fontSize」QCam 默认字号 33
@@ -345,10 +341,14 @@ final class PrompterViewModel {
     /// 当前阅读行在画布内的锚点位置（QCam 实测 ≈ 画布高 56%；全 App 唯一口径）
     func readLineOffset() -> CGFloat { canvasHeight * readLineFraction }
 
-    /// 游标所在行（连续目标 / 离散目标共用）
+    /// 当前阅读行（离散目标 / 高亮条 / 已读分界共用）。
+    /// 游标语义是「下一个未读 token」：游标落在哪一行，阅读行就是哪一行
+    /// （游标正好在行首 = 上一行刚读完，阅读行已经是新的一行，与 continuousTargetOffset
+    /// 在该点的取值 anchorOffset(新行) 完全一致）。
+    /// ⚠️ 不能取 cursor−1：游标在行首时会返回上一行，导致松手吸附/跳转比用户停的位置少一行。
     private func cursorLineIndex() -> Int {
         guard let br = breakResult, !br.lines.isEmpty, !scriptIndex.tokens.isEmpty, engine.cursor > 0 else { return 0 }
-        let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
+        let tokenIdx = max(0, min(engine.cursor, scriptIndex.tokens.count - 1))
         return br.lineOfToken[tokenIdx]
     }
 
@@ -377,32 +377,53 @@ final class PrompterViewModel {
 
     // MARK: - 每帧驱动（CADisplayLink，60/120Hz）
 
+    /// 弱引用代理：CADisplayLink 会强引用 target——直接指向 VM 会形成
+    /// VM → displayLink → VM 引用环（旧 VM 永不释放、链接永不停）。
+    /// 经代理弱引用 VM；VM 释放后下一帧自动 invalidate，链接不会空转。
+    @MainActor
+    private final class DisplayLinkProxy: NSObject {
+        weak var target: PrompterViewModel?
+        @objc func handleFrame(_ link: CADisplayLink) {
+            guard let target else {
+                link.invalidate()
+                return
+            }
+            target.tick(now: Date())
+        }
+    }
+
+    private var displayLinkProxy: DisplayLinkProxy?
+
     /// 启动帧驱动（CADisplayLink，ProMotion 上跑 120Hz）。
     /// 每帧只做：同步渲染签名（变了才推）→ 物理迭代 → 写画布 offset。
     /// SwiftUI 视图不再每帧重算（画布是 UIKit）。
     func startTicking() {
         guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(handleFrame(_:)))
+        let proxy = DisplayLinkProxy()
+        proxy.target = self
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.handleFrame(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         displayLink = link
+        displayLinkProxy = proxy
         lastTickDate = nil
     }
 
     func stopTicking() {
         displayLink?.invalidate()
         displayLink = nil
+        displayLinkProxy = nil
     }
 
-    @objc private nonisolated func handleFrame(_ link: CADisplayLink) {
-        MainActor.assumeIsolated {
-            self.tick(now: Date())
-        }
+    /// 需要帧驱动时确保启动（跳转吸附 / 松手吸附 / 自动滚动 / 语音跟读）
+    private func ensureTicking() {
+        if displayLink == nil { startTicking() }
     }
 
     func tick(now: Date) {
         guard breakResult != nil, viewportSize != .zero else { return }
         syncCanvasRenderState()
+        if probeUpdatePending { updateProbeLabelIfNeeded() }
 
         let interacting = canvas?.isUserInteracting ?? false
         if !interacting {
@@ -449,6 +470,11 @@ final class PrompterViewModel {
             syncStateForUI()
             print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scrollOffset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(snapTarget ?? continuousTargetOffset())) readLine=\(Int(readLineOffset())) panelH=\(Int(panelSize.height)) lh=\(Int(lineHeight)) state=\(state.rawValue) running=\(isRunning)")
         }
+
+        // 空闲时停表：未跟读 / 无吸附 / 未自动滚动 → 不再 120Hz 空转耗电（下次需要时 ensureTicking 会重启）
+        if !isRunning && snapTarget == nil && !isAutoScrolling {
+            stopTicking()
+        }
     }
 
     private var lastTickDate: Date?
@@ -458,7 +484,8 @@ final class PrompterViewModel {
         defer { lastTickDate = now }
         guard let last = lastTickDate else { return 1.0 / 120.0 }
         let dt = now.timeIntervalSince(last)
-        if dt <= 0 || dt > 0.25 { return 1.0 / 120.0 }
+        // 上限与 FollowSpring.step 的 dt 钳制（0.1s）同口径：卡顿帧不会慢放动画
+        if dt <= 0 || dt > 0.1 { return 1.0 / 120.0 }
         return dt
     }
 
@@ -469,9 +496,10 @@ final class PrompterViewModel {
         updateProbeLabelIfNeeded()
     }
 
-    /// 布局 / 字号变化后：直接落到当前目标（不做动画）
+    /// 布局 / 字号变化后：直接落到当前目标（不做动画）。
+    /// 用连续目标：行中位置不跳回行首（游标在行首/为 0 时与离散目标一致）。
     private func pinOffsetToTarget() {
-        let tgt = targetOffset()
+        let tgt = continuousTargetOffset()
         snapTarget = nil
         physics.reset(offset: tgt)
         presentOffset(tgt)
@@ -513,6 +541,7 @@ final class PrompterViewModel {
             isEngineActive = true
             isRunning = true
             userWantsVoice = true
+            ensureTicking()
             return
         }
         #endif
@@ -574,6 +603,7 @@ final class PrompterViewModel {
             self.isRunning = true
             self.statusMessage = ""
             UIApplication.shared.isIdleTimerDisabled = true
+            self.ensureTicking()
             print("[CueLine] 语音链路就绪，跟读已激活")
             self.showToast("语音跟踪已开启")
         }
@@ -610,6 +640,7 @@ final class PrompterViewModel {
             isVoicePreparing = false
             isEngineActive = true
             isRunning = true
+            ensureTicking()
             UIApplication.shared.isIdleTimerDisabled = true
             showToast("语音跟踪已开启")
         } else {
@@ -729,9 +760,13 @@ final class PrompterViewModel {
         if canvas !== view { attachCanvas(view) }
     }
 
+    /// 手指按在画布上时的滚动起点（判断这次拖动是否真的滚动了）
+    private var scrollBeganOffset: CGFloat = 0
+
     /// 手指开始拖动画布：弹簧让位，取消未完成的吸附
     func userScrollBegan() {
         snapTarget = nil
+        scrollBeganOffset = canvas?.contentOffset.y ?? physics.offset
         lastTickDate = nil
     }
 
@@ -743,16 +778,34 @@ final class PrompterViewModel {
 
     /// 手动滚动停稳（松手无惯性，或惯性滑行结束）：
     /// 游标接管到锚点所在行，再平滑吸附到该行锚点（不再瞬移）。
+    /// 只有「真的滚动了」才接管游标：
+    /// - 短稿没得滚（maxOffset=0）或还在回弹越界时，不挪游标；
+    /// - 净位移不足 2pt（只是点了一下/抖了一下）视为没滚。
     func userScrollSettled(offset: CGFloat) {
-        physics.reset(offset: offset)
+        let maxOff = maxOffset()
+        guard maxOff > 0.5, offset >= -0.5, offset <= maxOff + 0.5 else {
+            snapTarget = nil
+            physics.reset(offset: ScrollTarget.clamp(offset, maxOffset: maxOff))
+            return
+        }
+        let settled = ScrollTarget.clamp(offset, maxOffset: maxOff)
+        guard abs(settled - scrollBeganOffset) >= 2 else {
+            snapTarget = nil
+            physics.reset(offset: settled)
+            return
+        }
+        physics.reset(offset: settled)
         snapTarget = nil
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let line = ScrollTarget.anchorLine(offset: offset, anchorY: readLineOffset(),
+        let line = ScrollTarget.anchorLine(offset: settled, anchorY: readLineOffset(),
                                            lineHeight: lineHeight, lineCount: br.lines.count)
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
-        state = .following
+        if isRunning { state = .following }
+        // 游标已落在第 line 行行首 → cursorLineIndex 就是 line → targetOffset = anchorOffset(line)，
+        // 与用户停的位置一致（不再少一行）
         snapTarget = targetOffset()
+        ensureTicking()
         lastTickDate = nil
         syncCanvasRenderState()
         updateProbeLabelIfNeeded()
@@ -766,10 +819,10 @@ final class PrompterViewModel {
         // 跟读 / 自动滚动中隐藏米金高亮条（Phase 1 行为）；空闲时压在当前行
         let activelyFollowing = isRunning || isAutoScrolling
         let showBar = !activelyFollowing || engine.cursor == 0
+        // 已读分界 = 当前阅读行：行号 < readBoundary 的行整行置灰
         var readBoundary = 0
-        if isRunning, engine.cursor > 0, let br = breakResult, !scriptIndex.tokens.isEmpty {
-            let idx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
-            readBoundary = br.lineOfToken[idx]
+        if isRunning, engine.cursor > 0 {
+            readBoundary = cursorLineIndex()
         }
         let sig = CanvasSignature(layoutRev: layoutRevision, cursorLine: cursorLine,
                                   showBar: showBar, readBoundary: readBoundary, running: isRunning)
@@ -794,14 +847,29 @@ final class PrompterViewModel {
             textAlign: textAlign))
     }
 
-    private func updateProbeLabelIfNeeded() {
+    private var lastProbeLabelAt = Date.distantPast
+    private var probeUpdatePending = false
+
+    /// DEBUG 探针标签（UI 测试读 offset/cursor/run/mode）。
+    /// 限频 0.2s：弹簧动画期间 offset 每帧都在变，每帧改 accessibilityLabel
+    /// 会触发无障碍树反复更新（拖慢真机 Debug 帧率，也是 XCUITest 快照滞后的来源之一）。
+    private func updateProbeLabelIfNeeded(force: Bool = false) {
         #if DEBUG
         guard let canvas else { return }
         let label = "offset-\(Int(scrollOffset)) cursor-\(engine.cursor) run-\(isRunning) mode-\(mode.rawValue)"
-        if label != lastProbeLabel {
-            lastProbeLabel = label
-            canvas.accessibilityLabel = label
+        if label == lastProbeLabel {
+            probeUpdatePending = false
+            return
         }
+        let now = Date()
+        if !force, now.timeIntervalSince(lastProbeLabelAt) < 0.2 {
+            probeUpdatePending = true
+            return
+        }
+        lastProbeLabel = label
+        lastProbeLabelAt = now
+        probeUpdatePending = false
+        canvas.accessibilityLabel = label
         #endif
     }
 
@@ -835,6 +903,7 @@ final class PrompterViewModel {
             return
         }
         snapTarget = clamped
+        ensureTicking()
         lastTickDate = nil
         syncCanvasRenderState()
         updateProbeLabelIfNeeded()
@@ -865,6 +934,7 @@ final class PrompterViewModel {
         isAutoScrolling = true
         mode = .fixed
         snapTarget = nil
+        ensureTicking()
         lastTickDate = nil
         physics.reset(offset: physics.offset)
         syncCanvasRenderState()

@@ -87,23 +87,32 @@ final class DeviceReviewUITests: XCTestCase {
         down.tap(); sleep(1)
         attach("J3_下一句两次")
 
-        // 胶囊：字号加 ×2（验证文字变大不溢出）
+        // Phase 2：字号 −/＋ 在「显示设置」面板内——先点 8 键工具条的「大小」展开
+        let ds = app.buttons["displaySettings"].firstMatch
+        ds.tap()
+        sleep(1)
+        attach("J3_显示设置面板")
+
+        // 字号加 ×2（验证文字变大不溢出）
         let fontPlus = app.buttons["fontPlus"].firstMatch
         fontPlus.tap(); fontPlus.tap()
         sleep(2)
         attach("J3_字号加大后")
 
-        // 胶囊：字号减 ×2
+        // 字号减 ×2
         let fontMinus = app.buttons["fontMinus"].firstMatch
         fontMinus.tap(); fontMinus.tap()
         sleep(1)
         attach("J3_字号减回")
 
-        // 胶囊：重置
-        let reset = app.buttons["resetButton"].firstMatch
+        ds.tap() // 收起显示设置面板
+        sleep(1)
+
+        // 「重置」键已移除，由「跳到开头」承担
+        let reset = app.buttons["jumpUp"].firstMatch
         reset.tap()
         sleep(1)
-        attach("J3_重置后")
+        attach("J3_回到开头后")
 
         // 跟读开关：关
         toggle.tap()
@@ -199,9 +208,10 @@ final class DeviceReviewUITests: XCTestCase {
         sleep(2)
         print("[J6] 点开头后: \(readLabel())")
 
-        app.buttons["resetButton"].firstMatch.tap()
+        // Phase 2：8 键工具条不再有独立「重置」键，由「跳到开头」（jumpUp）承担
+        app.buttons["jumpUp"].firstMatch.tap()
         sleep(2)
-        print("[J6] 点重置后: \(readLabel())")
+        print("[J6] 再点开头(原重置)后: \(readLabel())")
     }
 
     /// 审查 5：录制流程（0.031 录制键无标识，用底部中心坐标点击；录 12 秒 → 停止 → 验证保存提示）

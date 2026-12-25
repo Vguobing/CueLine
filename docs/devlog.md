@@ -147,3 +147,12 @@
 - 05:45 Vorenus（Phase 3 跟读正确性）交回 24a3a8a。复核发现其 worktree 误建在旧提交 edaba34（Phase 1 之前，仍含旧 scroller 代码）——不能直接 merge。处置：CueCore 改动（FollowMatcher.keys 改走 ScriptIndex.tokenize、ScriptIndex.tokenKeys 新增、FollowMatcherTokenDomainTests 9 条）与契约测试 A10–A12 原样摘入 main；VM 改动在 Phase 1 版 PrompterViewModel 上手工重落：init/reloadScript 取 index.tokenKeys、handleError/handleFinalRestart 去掉 engine.reset()+hardResetOffset() 改 lastCumulative="" + physics.stop()、jumpHoldInterval=8 常量用于 jumpToTop/jumpToEnd。
 - 验证（main）：CueCore swift test --enable-xctest → 62 tests 0 failures（50 + 9 + 3）；xcodebuild Debug generic iOS → BUILD SUCCEEDED。
 - 06:10 Pullo（Phase 2 QCam 对齐界面）交回 4bcfe92（9 文件 +1054/-224：重写 PrompterView、新增 StageModeView、VM 新增面板/排版/自动滚动/舞台参数、Canvas 支持 inset/align、CueLineApp 隐藏状态栏、SettingsView 统一默认值、A5 契约测试调整、VoiceTestHarness 去重）。git merge --no-ff 合并进 main 无冲突；Phase 3 改动核对仍在（jumpHoldInterval/tokenKeys/physics.stop 12 处）；CueCore 62 测试全绿。
+- 06:30 按审计清单在 main 上统一修（Phase 2 合并后进行）：
+  - 严重-1：cursorLineIndex 改取 lineOfToken[cursor]（游标在行首=上一行已读完，阅读行是新行）——targetOffset/jumpToParagraph/jumpLine/高亮条/readBoundary 全部对齐；pinOffsetToTarget 改 continuousTargetOffset()。新增 ScrollPhysicsTests 3 条回归（行首连续目标==该行锚点、越界反推夹取、弹簧越界起点）。
+  - 严重-2 + 中-3：PrompterCanvasView 绘制层改为「视口大小、随 contentOffset 钉在视口、只画可见行」，滚动时按视口重绘（CTLine 缓存），状态变化只标脏变化行（setNeedsDisplay(rect)）；渐隐遮罩从 scrollView.layer 挪到绘制层 layer.mask（不再受 bounds.origin 漂移）。内容尺寸仍=全稿高度（只决定滚动范围）。
+  - 中-1：CADisplayLink 改弱引用代理 DisplayLinkProxy（破 VM↔link 引用环，VM 释放后自动 invalidate）；空闲（未跟读/无吸附/未自动滚动）时 tick 自停；snap/userScrollSettled/startAutoScroll/startVoice/onReady/startSFFallback 调 ensureTicking。
+  - 中-2：userScrollSettled 加守卫——短稿(maxOffset≤0.5)不接管、回弹越界不接管、净位移<2pt 不接管。
+  - 中-4：DEBUG 探针 label 限频 0.2s（tick 里 flush pending）；Release 不设 isAccessibilityElement。
+  - 中-5/低-3/低-4：画布可用宽与 LineBreaker 同口径（−4pt 安全边距）；isUserInteracting 读 isDragging||isDecelerating||isTracking；frameDelta 上限 0.1s。
+  - UI 测试同步：CueLineUITests（voiceToggle 按元素坐标点、字号进显示设置面板并调回原值、jumpUp 代 reset）；DeviceReviewUITests J3（先开显示设置面板/J3_回到开头后）、J6（jumpUp 代 resetButton）。
+  - 验证：CueCore 65 tests 0 failures；Debug + Release generic iOS BUILD SUCCEEDED。待真机验证。

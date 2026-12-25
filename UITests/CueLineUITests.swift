@@ -98,9 +98,8 @@ final class CueLineUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/ui_step0.png"))
         let toggle = app.buttons["voiceToggle"].firstMatch
         print("[UITEST] toggle exists=\(toggle.exists) hittable=\(toggle.isHittable) frame=\(toggle.frame)")
-        // 坐标点击（视觉位置：面板右下角）：分辨无障碍框错位 vs 按钮动作失效
-        let coord = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.45))
-        coord.tap()
+        // Phase 2：语音钮改为浮窗内右侧的红色圆钮（标识不变）；点元素自身中心坐标，抗无障碍框偏移
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/ui_step1.png"))
         let toast = app.descendants(matching: .any).matching(identifier: "toast").firstMatch
@@ -114,11 +113,20 @@ final class CueLineUITests: XCTestCase {
     /// 用户旅程 4：字号加减 → 文字尺寸变化（排版即时生效）
     func testFontButtonsChangeLayout() throws {
         waitForReady()
+        // Phase 2：字号 −/＋ 移入「显示设置」面板（8 键工具条第 6 键「大小」）
+        let ds = app.buttons["displaySettings"].firstMatch
+        XCTAssertTrue(ds.waitForExistence(timeout: 5), "显示设置键不存在")
+        ds.tap()
         let plus = app.buttons["fontPlus"].firstMatch
-        XCTAssertTrue(plus.exists, "字号加按钮不存在")
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "字号加按钮不存在")
         plus.tap(); plus.tap(); plus.tap()
-        // 断言不崩溃且界面仍可交互（字号变化本身通过排版验证覆盖）
-        let reset = app.buttons["resetButton"].firstMatch
+        sleep(1)
+        // 调回原值，避免把测试设备的字号设置留在 36
+        let minus = app.buttons["fontMinus"].firstMatch
+        XCTAssertTrue(minus.exists, "字号减按钮不存在")
+        minus.tap(); minus.tap(); minus.tap()
+        // 断言不崩溃且界面仍可交互：跳到开头（原「重置」键已由 8 键工具条的 jumpUp 承担）
+        let reset = app.buttons["jumpUp"].firstMatch
         XCTAssertTrue(reset.exists)
         reset.tap()
     }

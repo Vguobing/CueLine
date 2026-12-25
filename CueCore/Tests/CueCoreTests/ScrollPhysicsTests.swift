@@ -94,4 +94,43 @@ final class ScrollPhysicsTests: XCTestCase {
         // 顶部边界：偏移 0 时锚点位置上的行是 anchorY / lineHeight
         XCTAssertEqual(ScrollTarget.anchorLine(offset: 0, anchorY: anchor, lineHeight: lh, lineCount: 40), 3)
     }
+
+    // MARK: - 审计回归（2026-12-26，docs/审计-Phase1丝滑引擎-20261226.md）
+
+    /// 回归（审计严重-1）：游标落在第 L 行行首时，连续目标的取值
+    /// （游标−1 = 第 L−1 行末 token，progress=1.0）必须等于第 L 行的锚点偏移——
+    /// 否则手动松手吸附 / 跳转目标会比用户停的位置少一行。
+    func testLineStartContinuousTargetEqualsAnchorOffset() {
+        let lh: CGFloat = 52.5
+        let anchor: CGFloat = 140
+        let maxOff: CGFloat = 10_000
+        for line in 1..<20 {
+            let cont = ScrollTarget.continuousOffset(line: line - 1, progress: 1.0,
+                                                     lineHeight: lh, anchorY: anchor, maxOffset: maxOff)
+            let anchorOff = ScrollTarget.anchorOffset(line: line, lineHeight: lh, anchorY: anchor, maxOffset: maxOff)
+            XCTAssertEqual(cont, anchorOff, accuracy: 0.001, "第 \(line) 行行首：连续目标必须等于该行锚点")
+        }
+        // 反推往返：从锚点偏移能回到同一行（前 1 行被顶部边界 clamp 到 0，从第 2 行起验证）
+        for line in 2..<20 {
+            let anchorOff = ScrollTarget.anchorOffset(line: line, lineHeight: lh, anchorY: anchor, maxOffset: maxOff)
+            let back = ScrollTarget.anchorLine(offset: anchorOff, anchorY: anchor, lineHeight: lh, lineCount: 40)
+            XCTAssertEqual(back, line, "锚点偏移反推应落在同一行（line=\(line)）")
+        }
+    }
+
+    /// 回弹越界：负偏移 / 超界偏移反推行号应夹到合法范围
+    func testAnchorLineClampsOutOfRangeOffsets() {
+        XCTAssertEqual(ScrollTarget.anchorLine(offset: -500, anchorY: 140, lineHeight: 52, lineCount: 20), 0)
+        XCTAssertEqual(ScrollTarget.anchorLine(offset: 999_999, anchorY: 140, lineHeight: 52, lineCount: 20), 19)
+    }
+
+    /// 弹簧起点越界（回弹中）第一帧即夹回 [0, maxOffset]，不会停在界外
+    func testSpringStepClampsStartingOutOfBounds() {
+        var high = FollowSpring(offset: 500, omega: 20)
+        high.step(to: 500, dt: 1.0 / 120.0, maxOffset: 100)
+        XCTAssertLessThanOrEqual(high.offset, 100)
+        var low = FollowSpring(offset: -50, omega: 20)
+        low.step(to: 0, dt: 1.0 / 120.0, maxOffset: 100)
+        XCTAssertGreaterThanOrEqual(low.offset, 0)
+    }
 }
