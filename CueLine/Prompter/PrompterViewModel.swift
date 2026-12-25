@@ -79,7 +79,7 @@ final class PrompterViewModel {
     // MARK: 布局缓存
     private(set) var breakResult: LineBreaker.Result?
     private(set) var viewportSize: CGSize = .zero
-    var lineHeight: CGFloat { fontSize * 1.5 }
+    var lineHeight: CGFloat { fontSize * 1.75 } // 行距加宽（对标 QCam 宽松排版）
 
     // MARK: 浮窗（QCam 式）
     var panelSize: CGSize = CGSize(width: 340, height: 280)
@@ -107,10 +107,10 @@ final class PrompterViewModel {
             print("[CueLine] 布局尺寸变化: \(viewportSize) → \(size)")
         }
         viewportSize = size
-        // QCam 规格：浮窗约占屏宽 86%、屏高 42%
-        panelSize = CGSize(width: min(size.width * 0.86, 480), height: min(size.height * 0.42, 380))
+        // QCam 规格：浮窗屏幕上部居中、近乎全宽、高约 40%
+        panelSize = CGSize(width: min(size.width * 0.94, 520), height: min(size.height * 0.40, 380))
         if !panelPlaced {
-            panelTopPadding = size.height * 0.10
+            panelTopPadding = size.height * 0.08
             panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
             panelPlaced = true
         }

@@ -11,6 +11,9 @@ struct PrompterView: View {
 
     @State private var vm: PrompterViewModel?
     @State private var camera = CameraManager.shared
+    @State private var editingItem: ScriptItem?     // 编辑键打开的稿件编辑器
+    @State private var sessionStart = Date()        // 朗读计时起点
+    @State private var showTimer = false            // 是否显示朗读计时
 
     var body: some View {
         Group {
@@ -34,8 +37,10 @@ struct PrompterView: View {
                 }
             }
         }
+        .onAppear { sessionStart = Date() }
         // 稿件被编辑保存后自动刷新内容
         .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
+        .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
         .onDisappear {
             vm?.stopTicking()
             vm?.stopVoice()
@@ -72,9 +77,9 @@ struct PrompterView: View {
 
     private func statusBar(_ vm: PrompterViewModel) -> some View {
         HStack(spacing: 10) {
-            // 左：录制计时（常驻显示，录制时走秒）
+            // 左：朗读计时（从进入提词页起走秒；录制时变红）
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(recordingElapsed(context.date))
+                Text(sessionElapsed(context.date))
                     .font(.system(.callout, design: .monospaced).weight(.semibold))
                     .foregroundStyle(camera.isRecording ? Color.red : .secondary)
             }
@@ -99,9 +104,8 @@ struct PrompterView: View {
         .padding(.horizontal, 14)
     }
 
-    private func recordingElapsed(_ now: Date) -> String {
-        guard let start = camera.recordingStartDate else { return "00:00" }
-        let sec = Int(now.timeIntervalSince(start))
+    private func sessionElapsed(_ now: Date) -> String {
+        let sec = Int(now.timeIntervalSince(sessionStart))
         return String(format: "%02d:%02d", sec / 60, sec % 60)
     }
 
@@ -136,7 +140,7 @@ struct PrompterView: View {
                     .ignoresSafeArea()
 
                 // 提词浮窗（原生 padding 二维定位：无障碍框=视觉框=点击框，三者合一）
-                TeleprompterPanel(vm: vm)
+                TeleprompterPanel(vm: vm, onEdit: { editingItem = item })
                     .padding(.top, vm.panelTopPadding)
                     .padding(.leading, vm.panelLeadingPadding)
 
@@ -229,6 +233,7 @@ struct PrompterView: View {
 
 struct TeleprompterPanel: View {
     let vm: PrompterViewModel
+    let onEdit: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
@@ -258,8 +263,10 @@ struct TeleprompterPanel: View {
                 .frame(height: vm.panelSize.height - 29 - 64)
                 .clipped() // 改-5：文字绝不溢出浮窗
                 .mask(
+                    // 顶 + 底双向渐隐（对标 QCam）
                     LinearGradient(stops: [
-                        .init(color: .black, location: 0),
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.06),
                         .init(color: .black, location: 0.94),
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom)
@@ -274,45 +281,46 @@ struct TeleprompterPanel: View {
                         }
                         .onEnded { _ in vm.dragFinishedIfNeeded() }
                 )
-            .overlay(alignment: .bottomTrailing) {
-                // ⑧ 跟读开关：框内右下角原生行布局（无障碍框=视觉框，XCUITest 可靠点按）
-                Button {
-                    if vm.isRunning || vm.isVoicePreparing {
-                        vm.stopVoice()
-                        vm.showToast("语音跟踪已关闭")
-                    } else {
-                        vm.startVoice()
-                        vm.showToast("正在启动语音跟读…")
-                    }
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(vm.isRunning
-                                  ? Color(red: 0.92, green: 0.36, blue: 0.32)
-                                  : Color.white.opacity(0.85))
-                        Image(systemName: "waveform")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
-                            .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
-                    }
-                    .frame(width: 42, height: 42)
-                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                }
-                .accessibilityIdentifier("voiceToggle")
-                .padding(.trailing, 10)
-                .padding(.bottom, 10)
-            }
         }
         .frame(width: vm.panelSize.width, height: vm.panelSize.height)
-        .background(
+        .background {
+            // 深色半透明底（模拟毛玻璃观感）：有相机画面时微透，无画面时接近实底（对标 QCam）
             RoundedRectangle(cornerRadius: 24)
-                .fill(Color.black.opacity(0.85)) // 加实底色：相机不可用（纯黑）时框依然可见
-        )
+                .fill(Color.black.opacity(0.72))
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 24)
                 .strokeBorder(Color.white.opacity(0.35), lineWidth: 1.5) // 可见描边：框的边界一眼可辨
         )
         .clipped() // 整个面板整体裁剪（双保险）
+        // 跟读开关：半嵌面板右缘中下部（对标 QCam），放在 clipped 之外避免右半被裁
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                if vm.isRunning || vm.isVoicePreparing {
+                    vm.stopVoice()
+                    vm.showToast("语音跟踪已关闭")
+                } else {
+                    vm.startVoice()
+                    vm.showToast("正在启动语音跟读…")
+                }
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(vm.isRunning
+                              ? Color(red: 0.92, green: 0.36, blue: 0.32)
+                              : Color.white.opacity(0.85))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(vm.isRunning ? .white : Color(red: 0.92, green: 0.36, blue: 0.32))
+                        .scaleEffect(1 + CGFloat(vm.micLevel) * 0.3)
+                }
+                .frame(width: 42, height: 42)
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+            }
+            .accessibilityIdentifier("voiceToggle")
+            .offset(x: 21) // 半嵌右缘：右移按钮宽一半
+            .padding(.bottom, vm.panelSize.height * 0.22) // 中下部
+        }
     }
 
     // MARK: 工具胶囊（改-2：移除播放/暂停键，跟读开关唯一化）
@@ -324,8 +332,9 @@ struct TeleprompterPanel: View {
             panelButton("arrow.counterclockwise", "resetButton") { vm.reset() }
             panelButton("textformat.size.smaller", "fontMinus") { vm.setFontSize(vm.fontSize - 2) }
             panelButton("textformat.size.larger", "fontPlus") { vm.setFontSize(vm.fontSize + 2) }
+            panelButton("square.and.pencil", "editButton") { onEdit() }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Capsule().fill(.white.opacity(0.92)))
         .contentShape(Capsule())

@@ -11,6 +11,11 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.033", date: "2026-12-26", items: [
+            "修复「使用脚本」按钮：从 NavigationLink 内移出，点行主体即进提词页，不再被抢点击",
+            "浮窗改版对标 QCam：深色半透明底（有画面微透）、文字行距加宽、顶部+底部双向渐隐、跟读开关半嵌右缘中下部、屏幕上部近全宽",
+            "工具条补「编辑」键（打开稿件编辑器）；状态条改为朗读计时（进入提词页起走秒）",
+        ]),
         UpdateEntry(version: "V0.0.032", date: "2026-12-26", items: [
             "★ 跟读对齐换引擎：弃用复杂 FollowEngine.consume（500 行 DP 对齐），改用极简 FollowMatcher（拼音键+局部匹配+单调前进+跳段），行为简单可预测",
             "FollowMatcher 5 条行为测试全过（正常跟/插话等待/跳段找回/噪声不动/拼音键）",
