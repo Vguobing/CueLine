@@ -11,6 +11,11 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.037", date: "2026-12-26", items: [
+            "★ 朗读行锚点固定（QCam 式）：当前朗读的那一行固定在框中间偏上（约 40% 处），眼神不上下扫",
+            "顶部留白：打开稿子第一行就在锚点位置，不顶框顶；读到最后一句停在锚点，不滚出框",
+            "手动拖动仍可临时调整；点「重置/回到开头」自动回到锚点",
+        ]),
         UpdateEntry(version: "V0.0.036", date: "2026-12-26", items: [
             "修卡死：滚动定时器从 60fps 降到 30fps，且不再每帧创建 Task（Task 累积拖垮主线程）",
             "文字刷到头 + 黑边减薄：底部预留 64→8pt、把手减薄，文字区变高不再被挡",

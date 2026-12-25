@@ -15,24 +15,24 @@ struct TeleprompterCanvas: View {
         let lh = vm.lineHeight
         let cursorLine = vm.lineOfCursor
         let showAnchor = !vm.isRunning
-        // 窗口起点：滚动偏移对应的行号往前放宽 10 行
-        let first = max(0, Int(vm.scrollOffset / lh) - 10)
+        // 窗口起点：滚动偏移对应的行号往前放宽 10 行（锚点 readLineOffset 之上）
+        let first = max(0, Int((vm.scrollOffset - vm.readLineOffset()) / lh) - 10)
 
         ZStack(alignment: .topLeading) {
-            // 锚点条（未跟读时米金色）/ 跟读中淡白微亮条——两种状态都有可见的运动锚
+            // 锚点条（未跟读时米金色）/ 跟读中淡白微亮条——固定停在 readLineOffset 锚点
             if br != nil {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(showAnchor ? Self.anchorColor.opacity(0.85) : Color.white.opacity(0.12))
                     .frame(height: lh * 0.72)
                     .padding(.horizontal, 4)
-                    .offset(y: CGFloat(cursorLine) * lh + lh * 0.14 - vm.scrollOffset)
+                    .offset(y: vm.readLineOffset() + CGFloat(cursorLine) * lh + lh * 0.14 - vm.scrollOffset)
             }
             // 窗口化渲染：只绘制可视区 ±10 行，长稿不卡顿（P0-2）
             VStack(alignment: .leading, spacing: 0) {
                 if let br, !br.lines.isEmpty {
                     let visibleHeight = vm.panelSize.height - 16 - 8 // 与实际画布高度一致（底部留薄边距）
                     let last = min(br.lines.count - 1,
-                                   Int((vm.scrollOffset + visibleHeight) / lh) + 10)
+                                   Int((vm.scrollOffset - vm.readLineOffset() + visibleHeight) / lh) + 10)
                     ForEach(first...last, id: \.self) { lineIndex in
                         Text(styledLineText(br: br, lineIndex: lineIndex, tokens: br.lines[lineIndex],
                                             lineIsAnchor: showAnchor && lineIndex == cursorLine))
@@ -45,9 +45,8 @@ struct TeleprompterCanvas: View {
                     }
                 }
             }
-            // 关键修复：窗口切片必须锚定到它的绝对行位置（first × 行高），
-            // 否则切片永远从画布顶部画起，滚动偏移被重复计算，内容显示位置=实际的两倍远
-            .offset(y: CGFloat(first) * lh - vm.scrollOffset)
+            // 锚定：窗口切片锚到绝对行位置（first × 行高）+ 顶部留白 readLineOffset
+            .offset(y: vm.readLineOffset() + CGFloat(first) * lh - vm.scrollOffset)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)

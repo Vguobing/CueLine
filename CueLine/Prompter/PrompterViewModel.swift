@@ -162,23 +162,21 @@ final class PrompterViewModel {
         engine.params = TuningParams.preset(named: preset)
     }
 
-    var contentHeight: CGFloat {
-        CGFloat(breakResult?.lines.count ?? 1) * lineHeight + 24
-    }
-
     func maxOffset() -> CGFloat {
-        max(0, contentHeight - panelSize.height + 40)
+        // 最后一行也能回到 readLineOffset 锚点（读到最后一句停在框中间偏上，不滚出）
+        guard let br = breakResult, !br.lines.isEmpty else { return 0 }
+        return max(0, CGFloat(br.lines.count - 1) * lineHeight)
     }
 
-    /// 当前阅读行在浮窗内的锚点位置（全 App 唯一口径）
-    func readLineOffset() -> CGFloat { panelSize.height / 2 }
+    /// 当前阅读行在浮窗内的锚点位置（框中间偏上，眼神不上下扫；全 App 唯一口径）
+    func readLineOffset() -> CGFloat { panelSize.height * 0.4 }
 
-    /// 游标 → 滚动目标：让当前阅读行停在浮窗竖直居中处
+    /// 游标 → 滚动目标：让当前阅读行顶部停在 readLineOffset 锚点
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
         let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        return max(0, CGFloat(line) * lineHeight + lineHeight / 2 - readLineOffset())
+        return CGFloat(line) * lineHeight
     }
 
     // MARK: - 每帧驱动（Timer 调用，替代 TimelineView）
@@ -257,8 +255,8 @@ final class PrompterViewModel {
 
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        let readY = readLineOffset()
-        let line = Int((scroller.offset + readY) / lineHeight)
+        // scrollOffset 现在直接等于「当前行号 × 行高」，除以行高即得行号
+        let line = Int(scroller.offset / lineHeight)
         let clampedLine = max(0, min(line, br.lines.count - 1))
         let firstToken = br.lines[clampedLine].first ?? 0
         if firstToken > engine.cursor {
@@ -510,7 +508,7 @@ final class PrompterViewModel {
         lastTickDate = nil
         guard let br = breakResult, !br.lines.isEmpty else { return }
         // 松手后语音追踪从滑动位置续接（DragGesture.minimumDistance 已过滤轻点，不再设 24pt 阈值——否则轻滑会被跟读拉回「倒回」）
-        let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
+        let line = max(0, min(Int(scroller.offset / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         // 精确对齐：把 offset 钉到 cursor 的目标位置，避免松手后 tick 再拉一下（倒回/前跳半行的元凶）
