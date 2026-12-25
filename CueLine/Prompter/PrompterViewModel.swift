@@ -31,10 +31,15 @@ final class PrompterViewModel {
     private var snapTarget: CGFloat?
     /// 帧驱动：CADisplayLink（60/120Hz，替代 30fps Timer）
     private var displayLink: CADisplayLink?
-    /// 稿子拼音键数组（FollowMatcher 对齐用，init/reload 时算一次）
+    /// 稿子 token 级键序列（FollowMatcher 稿件侧输入，init/reload 时取自 ScriptIndex.tokenKeys）。
+    /// 与 scriptIndex.tokens 一一对应：下标即 token 下标（中文逐字 / 英文整词 / 数字逐位），
+    /// 与 engine.cursor 同一口径——不能按字符数键，否则英文单词/数字会让游标错位。
     private var scriptKeys: [String] = []
     /// 手动跳转后的保持期：期间跟读不推进（防止「回到开头」被声源立即拉回）
     private var holdUntil: Date?
+    /// 手动跳转（回到开头 / 跳到末尾 / 重置）后的保持期秒数：
+    /// 与 FollowEngine 手动接管的 8 秒单调保持期口径一致（工作手册：8 秒）
+    private static let jumpHoldInterval: TimeInterval = 8
     /// 画布渲染签名（变化才推送，避免每帧重建）
     private var layoutRevision = 0
     private var lastCanvasSignature = CanvasSignature()
@@ -109,10 +114,12 @@ final class PrompterViewModel {
     private(set) var diagnostics: DiagnosticsSnapshot?
 
     init(script: ScriptItem, preset: String) {
+        let index = ScriptIndex(rawText: script.content)
         self.script = script
-        self.scriptIndex = ScriptIndex(rawText: script.content)
+        self.scriptIndex = index
         self.engine = FollowEngine(script: script.content, params: TuningParams.preset(named: preset))
-        self.scriptKeys = FollowMatcher.keys(script.content)
+        // 稿件键必须与 engine.cursor 同一口径（token 下标域）：直接取 ScriptIndex.tokenKeys
+        self.scriptKeys = index.tokenKeys
     }
 
     // MARK: - 布局
@@ -453,7 +460,9 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 跟读固定常驻：出错或自然结束时自动重连，只有用户手动关闭才真正停止
+    /// 跟读固定常驻：出错或自然结束时自动重连，只有用户手动关闭才真正停止。
+    /// 重连只重置识别会话侧状态（累积转写、滚动惯性）；游标与画布位置原地保留，
+    /// 重连后的新累积转写从当前游标继续跟读，不再把读到一半的进度拉回开头。
     private func handleError(_ msg: String) {
         guard userWantsVoice else { return }
         print("[CueLine] 识别异常，准备自动重连: \(msg)")
@@ -464,9 +473,9 @@ final class PrompterViewModel {
         backend = nil
         isEngineActive = false
         isRunning = false
-        engine.reset()
-        hardResetOffset()
+        // 识别会话侧状态重置：新会话的累积转写从空开始；游标/画布 offset 保持不动
         lastCumulative = ""
+        physics.stop() // 只清断线前的滚动惯性（不改 offset）
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard let self, self.userWantsVoice, !self.isEngineActive else { return }
@@ -480,10 +489,10 @@ final class PrompterViewModel {
         backend = nil
         isEngineActive = false
         isRunning = false
-        // SF 会话重建从头转写，引擎与游标必须同步归零，否则旧游标卡住无法重锚定
-        engine.reset()
-        hardResetOffset()
+        // SF 会话自然结束（时长上限/长静音）后重建识别会话：只重置识别侧状态，
+        // 游标与画布位置保留，新的累积转写从当前游标继续对齐。
         lastCumulative = ""
+        physics.stop() // 只清滚动惯性（不改 offset）
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, self.userWantsVoice, !self.isEngineActive else { return }
@@ -499,7 +508,9 @@ final class PrompterViewModel {
             return
         }
         // 极简 FollowMatcher 对齐（替换复杂 FollowEngine.consume）：行为简单可预测，
-        // 插话「原地等待」是隐式的（对不上就不推进）
+        // 插话「原地等待」是隐式的（对不上就不推进）。
+        // 统一口径：FollowMatcher.keys 产出 token 级键（中文逐字 / 英文整词 / 数字逐位），
+        // 与 scriptKeys（ScriptIndex.tokenKeys）一一对应，返回的 newCursor 就是 token 下标。
         let heard = FollowMatcher.keys(text)
         let newCursor = FollowMatcher.follow(cursor: engine.cursor, script: scriptKeys, heard: heard)
         if newCursor != engine.cursor {
@@ -642,7 +653,7 @@ final class PrompterViewModel {
         // 传当前累积转写（而非空串）：否则下一句语音会把全部历史内容重灌成新增量，游标乱跳
         engine.takeover(cursor: 0, currentCumulative: lastCumulative)
         snap(to: 0)
-        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
+        holdUntil = Date().addingTimeInterval(Self.jumpHoldInterval) // 跳转保持期：8 秒内跟读不拉回
         showToast("已回到开头")
     }
 
@@ -653,7 +664,7 @@ final class PrompterViewModel {
         // 传当前累积转写（与 jumpToTop 一致）：否则下一句语音会把全部历史重灌成新增量，游标乱跳
         engine.takeover(cursor: lastToken, currentCumulative: lastCumulative)
         snap(to: maxOffset())
-        holdUntil = Date().addingTimeInterval(3) // 跳转保持期：3 秒内跟读不拉回
+        holdUntil = Date().addingTimeInterval(Self.jumpHoldInterval) // 跳转保持期：8 秒内跟读不拉回
         showToast("已跳到末尾（共 \(br.lines.count) 行）")
     }
 
@@ -663,9 +674,11 @@ final class PrompterViewModel {
 
     /// 稿件更新后重建索引
     func reloadScript() {
-        scriptIndex = ScriptIndex(rawText: script.content)
+        let index = ScriptIndex(rawText: script.content)
+        scriptIndex = index
         engine = FollowEngine(script: script.content, params: engine.params)
-        scriptKeys = FollowMatcher.keys(script.content)
+        // 与 init 同口径：稿件键取 token 级，随稿件重建
+        scriptKeys = index.tokenKeys
         breakResult = nil
         reset()
         if viewportSize != .zero {

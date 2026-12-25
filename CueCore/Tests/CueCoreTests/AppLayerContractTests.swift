@@ -112,4 +112,72 @@ final class AppLayerContractTests: XCTestCase {
         XCTAssertFalse(vm.contains("statusMessage = msg.contains(\"1110\")") && vm.contains("stopVoice()\n        statusMessage"),
                        "错误时不得 stopVoice 直接停掉跟读")
     }
+
+    // MARK: - Phase 3 跟读正确性（P0）
+
+    /// 去掉整行注释，只看可执行代码（避免注释里提到旧实现造成误判）
+    private func codeWithoutComments(_ src: String) -> String {
+        src.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
+
+    /// TDD-A10：识别出错 / 自然结束自动重连不得把游标与画布拉回开头（只重置识别会话侧状态）
+    func testA10_ReconnectPreservesCursorAndCanvas() {
+        let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
+        guard let errorStart = vm.range(of: "private func handleError"),
+              let finalStart = vm.range(of: "private func handleFinalRestart"),
+              let cumulativeStart = vm.range(of: "private func handleCumulative") else {
+            XCTFail("PrompterViewModel 缺少 handleError / handleFinalRestart / handleCumulative")
+            return
+        }
+        let errorBody = codeWithoutComments(String(vm[errorStart.lowerBound..<finalStart.lowerBound]))
+        let finalBody = codeWithoutComments(String(vm[finalStart.lowerBound..<cumulativeStart.lowerBound]))
+        for (name, body) in [("handleError", errorBody), ("handleFinalRestart", finalBody)] {
+            XCTAssertTrue(body.contains("userWantsVoice"),
+                          "\(name)：自动重连仅限用户仍想跟读时进行（只有用户手动关闭才停）")
+            XCTAssertFalse(body.contains("engine.reset()"),
+                           "\(name)：重连不得 engine.reset() 把读到的游标拉回开头")
+            XCTAssertFalse(body.contains("scroller.reset()"),
+                           "\(name)：重连不得 scroller.reset() 把画布滚动位置拉回开头")
+            XCTAssertTrue(body.contains("lastCumulative = \"\""),
+                          "\(name)：重连必须清空识别会话的累积转写（新会话从空累积串开始）")
+            XCTAssertTrue(body.contains("startBackend()"),
+                          "\(name)：重连必须自动重启识别后端")
+            XCTAssertTrue(body.contains("!self.isEngineActive"),
+                          "\(name)：重连任务需防重复启动（防止并发重连）")
+        }
+    }
+
+    /// TDD-A11：回到开头 / 末尾（含重置）的保持期必须与工作手册口径一致：8 秒
+    func testA11_JumpHoldPeriodIsEightSeconds() {
+        let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
+        XCTAssertFalse(vm.contains("addingTimeInterval(3)"),
+                       "回到开头/末尾的保持期不得再是 3 秒（工作手册口径 8 秒）")
+        XCTAssertTrue(vm.contains("jumpHoldInterval: TimeInterval = 8"),
+                      "保持期应提取为 8 秒常量 jumpHoldInterval，与 FollowEngine 手动接管口径一致")
+        guard let topStart = vm.range(of: "func jumpToTop()"),
+              let endStart = vm.range(of: "func jumpToEnd()"),
+              let resetStart = vm.range(of: "func reset()") else {
+            XCTFail("PrompterViewModel 缺少 jumpToTop / jumpToEnd / reset")
+            return
+        }
+        let topBody = String(vm[topStart.lowerBound..<endStart.lowerBound])
+        let endBody = String(vm[endStart.lowerBound..<resetStart.lowerBound])
+        XCTAssertTrue(topBody.contains("holdUntil = Date().addingTimeInterval(Self.jumpHoldInterval)"),
+                      "jumpToTop（含 reset）必须设置 8 秒保持期")
+        XCTAssertTrue(endBody.contains("holdUntil = Date().addingTimeInterval(Self.jumpHoldInterval)"),
+                      "jumpToEnd 必须设置 8 秒保持期")
+    }
+
+    /// TDD-A12：跟读稿件键必须取 token 级（与 ScriptIndex.tokens 一一对应），不得再按字符逐个生成
+    func testA12_ScriptKeysUseTokenDomain() {
+        let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
+        XCTAssertFalse(vm.contains("FollowMatcher.keys(script.content)"),
+                       "稿件键不得再对脚本原文按字符数键（英文单词/数字会与 token 游标错位）")
+        XCTAssertTrue(vm.contains("scriptKeys = index.tokenKeys"),
+                      "稿件键必须取自 ScriptIndex.tokenKeys（token 下标域，与 tokens 一一对应）")
+        XCTAssertTrue(vm.contains("FollowMatcher.keys(text)"),
+                      "识别侧仍用 FollowMatcher.keys(累积转写) 生成同口径 token 级键")
+    }
 }

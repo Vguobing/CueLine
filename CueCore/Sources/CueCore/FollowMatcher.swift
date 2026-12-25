@@ -6,16 +6,19 @@ import Foundation
 /// 行为简单可预测。「插话原地等待」是隐式的：插话内容对不上稿子，三个步骤都不命中，
 /// cursor 原地不动。
 ///
-/// 稿子与识别结果都先经 `keys(_:)` 转成拼音键数组，再喂给 `follow`。
+/// 下标口径（Phase 3 统一）：`follow` 的输入/输出全部是 **token 下标**
+/// （与 `ScriptIndex.tokens` 一一对应：中文逐字 1 token、英文单词整词 1 token、数字逐位 1 token）。
+/// 稿件侧键取 `ScriptIndex.tokenKeys`，识别侧键取 `keys(_:)`——两者都走 `ScriptIndex.tokenize`
+/// 同一个分词器，保证「识别 → 游标」全程同一口径：
+/// - 英文单词（如 `CueLine`）整词 1 键（旧实现按字符拆成 7 个键，与 token 游标错位）；
+/// - 独立数字逐位转中文读法（稿件「2026」与识别「二零二六」/「2026」都得到 er,ling,er,liu）。
 public enum FollowMatcher {
 
-    /// 汉字逐个转拼音，去掉标点。稿子和识别结果都用它处理。
+    /// 文本 → token 级拼音键，与稿件同一分词口径（`ScriptIndex.tokenize`）：
+    /// 汉字逐字转无声调拼音；英文整词小写；独立数字逐位转中文读法；去标点。
+    /// 稿子和识别结果都用它处理（稿件侧等价于 `ScriptIndex.tokenKeys`）。
     public static func keys(_ s: String) -> [String] {
-        s.filter { $0.isLetter || $0.isNumber }.map {
-            let c = String($0)
-            let p = c.applyingTransform(.mandarinToLatin, reverse: false) ?? c
-            return (p.applyingTransform(.stripDiacritics, reverse: false) ?? p).lowercased()
-        }
+        ScriptIndex.tokenize(s).map(\.key)
     }
 
     /// 最长公共子序列：容忍漏字、多字。
@@ -32,12 +35,12 @@ public enum FollowMatcher {
         return row[b.count]
     }
 
-    /// 返回新光标（已念完的字数）。
+    /// 返回新光标（已念完的 token 数，token 下标）——返回值可直接喂给 `FollowEngine.setCursor`。
     ///
     /// - Parameters:
-    ///   - cursor: 当前光标（下一个未念字的下标）
-    ///   - script: 稿子拼音键数组
-    ///   - heard: 识别结果的拼音键数组（全量累积即可，内部只看尾部）
+    ///   - cursor: 当前光标（下一个未念 token 的下标；与 `ScriptIndex.tokens` 同一域）
+    ///   - script: 稿子 token 级拼音键数组（`ScriptIndex.tokenKeys`，下标即 token 下标）
+    ///   - heard: 识别结果的 token 级拼音键数组（`keys(_:)` 产物，全量累积即可，内部只看尾部）
     ///   - nearWindow: 步骤 1 近处前看窗口（默认 12）
     ///   - nearMatch: 步骤 1 近处需连续精确匹配的字数（默认 3，插话误触发时调 4）
     ///   - fuzzyWindow: 步骤 2 模糊匹配前看窗口（默认 16，收紧避免跟读跑远）

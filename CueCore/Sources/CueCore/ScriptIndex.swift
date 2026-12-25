@@ -162,12 +162,18 @@ public enum PhoneticKey {
 public struct ScriptIndex: Sendable {
     public let rawText: String
     public let tokens: [ScriptToken]
+    /// token 级主键序列（与 `tokens` 一一对应，下标即 token 下标）。
+    /// FollowMatcher 的稿件侧输入就是它：中文逐字、英文整词、数字逐位都是 1 token = 1 键，
+    /// 保证「识别 → 游标」全程同一口径（不再按字符数键导致英文单词/数字错位）。
+    public let tokenKeys: [String]
     /// 每个分段（空行分隔）对应的 token 起止索引，用于分段跳转
     public let paragraphs: [Range<Int>]
 
     public init(rawText: String) {
+        let tokens = ScriptIndex.tokenize(rawText)
         self.rawText = rawText
-        self.tokens = ScriptIndex.tokenize(rawText)
+        self.tokens = tokens
+        self.tokenKeys = tokens.map(\.key)
         self.paragraphs = ScriptIndex.computeParagraphs(tokens: tokens, rawText: rawText)
     }
 

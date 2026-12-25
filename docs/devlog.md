@@ -144,3 +144,5 @@
   - 中-3（疑似）：fadeMask.frame = bounds 在已滚动时 layoutSubviews 可能错位，需真机验证（改字号/旋转）。
   - 中-4：DEBUG 探针每帧改 accessibilityLabel；中-5：折行 regular vs 绘制 semibold 字体/宽度预算不一致。低-1..6 若干。
   - 处置：先不动 main（等 Vorenus/Pullo 分支合并后再统一修，避免与并行 worktree 冲突）；待办：合并后先修严重-1/严重-2/中-1/中-2/中-3/中-5，再真机截图+探针复验。
+- 05:45 Vorenus（Phase 3 跟读正确性）交回 24a3a8a。复核发现其 worktree 误建在旧提交 edaba34（Phase 1 之前，仍含旧 scroller 代码）——不能直接 merge。处置：CueCore 改动（FollowMatcher.keys 改走 ScriptIndex.tokenize、ScriptIndex.tokenKeys 新增、FollowMatcherTokenDomainTests 9 条）与契约测试 A10–A12 原样摘入 main；VM 改动在 Phase 1 版 PrompterViewModel 上手工重落：init/reloadScript 取 index.tokenKeys、handleError/handleFinalRestart 去掉 engine.reset()+hardResetOffset() 改 lastCumulative="" + physics.stop()、jumpHoldInterval=8 常量用于 jumpToTop/jumpToEnd。
+- 验证（main）：CueCore swift test --enable-xctest → 62 tests 0 failures（50 + 9 + 3）；xcodebuild Debug generic iOS → BUILD SUCCEEDED。
