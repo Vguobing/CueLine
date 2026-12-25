@@ -1,0 +1,920 @@
+<title>CueLine 改版视觉稿</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="CueLine 第三轮界面改版视觉稿：底部四键 复位 录制 排版 更多，稿件库改名文稿，全屏进更多，文稿页点行编辑 行尾提词，美颜悬浮入口，卡顿诊断与待确认排期">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#F1F2F4; --surface:#FFFFFF; --surface-2:#F7F8FA; --ink:#111418; --ink-2:#3A424D; --muted:#5E6875;
+  --line:#D9DEE5; --line-soft:#E9ECF0; --nav:#E7EAEE; --chip:#FFFFFF;
+  --accent:#D8442F; --accent-ink:#FFFFFF; --accent-soft:#FBE8E3;
+  --green:#1F8A5B; --green-soft:#E0F1E8;
+  --beauty:#C2537C; --beauty-soft:#FBE6EE;
+  --amber:#8F6210; --amber-soft:#FAF0D7;
+  --shadow: 0 1px 2px rgba(17,20,24,.05), 0 12px 32px -20px rgba(17,20,24,.22);
+  --sans: "Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --latin: "Space Grotesk","Noto Sans SC",system-ui,sans-serif;
+  /* 样机内部固定为深色相机界面，不随主题变化：只在 :root 定义一次 */
+  --m-bg:#08090b; --m-ink:#ffffff; --m-muted:#9aa2ae; --m-red:#ff5a4a; --m-red-2:#e5352a;
+  --m-green:#2fa36b; --m-green-2:#1f8e5b; --m-pink:#f58bb0; --m-peach:#ffb08a; --m-gold:#f7d9a0;
+  --m-line: rgba(255,255,255,.16);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B0D10; --surface:#14171C; --surface-2:#181C22; --ink:#F2F0EB; --ink-2:#C6C8CC; --muted:#95A0AC;
+    --line:#272D36; --line-soft:#1D2229; --nav:#07090B; --chip:#1E232A;
+    --accent:#FF6553; --accent-ink:#FFFFFF; --accent-soft:#351712;
+    --green:#4CC38A; --green-soft:#122A1E;
+    --beauty:#F58BB0; --beauty-soft:#2F1621;
+    --amber:#E5B45C; --amber-soft:#2B2110;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 36px -20px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B0D10; --surface:#14171C; --surface-2:#181C22; --ink:#F2F0EB; --ink-2:#C6C8CC; --muted:#95A0AC;
+  --line:#272D36; --line-soft:#1D2229; --nav:#07090B; --chip:#1E232A;
+  --accent:#FF6553; --accent-ink:#FFFFFF; --accent-soft:#351712;
+  --green:#4CC38A; --green-soft:#122A1E;
+  --beauty:#F58BB0; --beauty-soft:#2F1621;
+  --amber:#E5B45C; --amber-soft:#2B2110;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 16px 36px -20px rgba(0,0,0,.75);
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:90;background:var(--bg)}
+img{max-width:100%}
+h1,h2,h3{text-wrap:balance}
+a{color:inherit}
+button{font-family:inherit}
+
+/* ---------- 骨架：左侧目录 + 右侧正文 ---------- */
+.sidebar{position:fixed;top:0;left:0;bottom:0;width:244px;z-index:80;display:flex;flex-direction:column;gap:14px;overflow-y:auto;background:var(--nav);border-right:1px solid var(--line);padding:22px 12px 16px;padding-left:max(12px,env(safe-area-inset-left,0px));transition:transform .28s ease}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 0}
+.mark{position:relative;width:28px;height:28px;border-radius:9px;background:linear-gradient(160deg,#ff6b5c,#d3331f);flex:none;box-shadow:0 4px 10px -4px rgba(211,51,31,.6)}
+.mark::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 0 0 3px rgba(255,255,255,.28)}
+.brand b{display:block;font:700 15px/1.2 var(--latin);letter-spacing:.02em}
+.brand small{display:block;font-size:11px;color:var(--muted);margin-top:2px;letter-spacing:.04em}
+.collapse-btn{position:absolute;top:22px;right:12px;width:28px;height:28px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.collapse-btn:hover{color:var(--ink);border-color:var(--ink-2)}
+.collapse-btn .ic{width:14px;height:14px}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:11px;text-decoration:none;color:var(--muted);font-size:13.5px;font-weight:500;line-height:1.4;transition:background .15s,color .15s}
+.nav a i{font:600 11px var(--latin);font-style:normal;color:var(--muted);width:18px;flex:none;letter-spacing:.02em}
+.nav a:hover{background:var(--surface-2);color:var(--ink)}
+.nav a.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.nav a.on i{color:var(--accent)}
+.side-foot{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.7}
+.side-foot b{color:var(--ink-2);font-weight:700}
+.nav-collapsed .sidebar{transform:translateX(-100%)}
+.reopen{position:fixed;top:18px;left:max(14px,env(safe-area-inset-left,0px));z-index:85;display:none;align-items:center;gap:6px;padding:7px 12px 7px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer;box-shadow:var(--shadow)}
+.reopen .ic{width:14px;height:14px}
+.nav-collapsed .reopen{display:inline-flex}
+.scrim{position:fixed;inset:0;z-index:76;background:rgba(6,8,11,.5)}
+.mobile-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:77;align-items:center;gap:10px;height:calc(52px + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));background:var(--bg);border-bottom:1px solid var(--line)}
+.mobile-bar span{font-size:14px;font-weight:700;letter-spacing:.01em}
+.menu-btn{width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.menu-btn .ic{width:17px;height:17px}
+
+main{margin-left:244px;padding-top:26px;padding-bottom:72px;padding-left:max(34px,env(safe-area-inset-left,0px));padding-right:max(34px,env(safe-area-inset-right,0px));transition:margin-left .28s ease}
+.nav-collapsed main{margin-left:0}
+.wrap{max-width:1060px;margin:0 auto}
+
+/* ---------- 通用 ---------- */
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block;vertical-align:middle}
+.ic.fill{fill:currentColor;stroke:none}
+.kicker{display:inline-flex;align-items:center;gap:8px;font:600 12px var(--latin);letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.hero{padding:26px 0 6px}
+.hero h1{font-size:clamp(34px,5.2vw,56px);line-height:1.14;font-weight:900;letter-spacing:-.01em;margin:14px 0 16px;max-width:15ch}
+.lede{font-size:16px;line-height:1.85;color:var(--ink-2);max-width:64ch;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.meta span{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.meta span i{width:6px;height:6px;border-radius:50%;background:var(--green);font-style:normal}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:26px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 16px 15px;box-shadow:var(--shadow);min-width:0}
+.card .tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+.card .tag i{width:8px;height:8px;border-radius:3px;font-style:normal}
+.card h3{font-size:17px;line-height:1.4;font-weight:800;margin:8px 0 7px;letter-spacing:.01em}
+.card p{margin:0;font-size:13px;line-height:1.7;color:var(--muted)}
+
+.sec{margin-top:52px;padding-top:48px;border-top:1px solid var(--line);scroll-margin-top:12px}
+.sec h2{font-size:clamp(24px,3.1vw,32px);line-height:1.25;font-weight:900;letter-spacing:-.005em;margin:10px 0 10px}
+.sec .sub{font-size:15px;line-height:1.85;color:var(--ink-2);max-width:66ch;margin:0 0 22px}
+.sec h3.sub3{font-size:16px;font-weight:800;margin:30px 0 10px;letter-spacing:.01em}
+
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--amber-soft);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.75;color:var(--ink-2);margin:0 0 18px}
+.note b{color:var(--ink)}
+.note.green{background:var(--green-soft);border-left-color:var(--green)}
+.note.pink{background:var(--beauty-soft);border-left-color:var(--beauty)}
+
+.tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:6px 4px 2px;-webkit-overflow-scrolling:touch}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.7}
+.tbl th{text-align:left;font-size:11px;letter-spacing:.08em;color:var(--muted);font-weight:700;padding:10px 12px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td:first-child{white-space:nowrap;font-weight:700}
+.tbl .mono{font-family:var(--latin);font-size:12.5px;letter-spacing:.01em}
+.chip{display:inline-flex;align-items:center;white-space:nowrap;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6}
+.chip.red{background:var(--accent-soft);color:var(--accent)}
+.chip.green{background:var(--green-soft);color:var(--green)}
+.chip.amber{background:var(--amber-soft);color:var(--amber)}
+.chip.plain{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.chip.pink{background:var(--beauty-soft);color:var(--beauty)}
+del{color:var(--muted);text-decoration-color:rgba(128,128,128,.6)}
+ins{text-decoration:none;font-weight:700;color:var(--ink);box-shadow:inset 0 -6px 0 var(--amber-soft)}
+
+/* ---------- 状态切换 + 样机舞台 ---------- */
+.statebar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 18px}
+.statebar button{font-size:13px;font-weight:600;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.statebar button:hover{border-color:var(--ink-2);color:var(--ink)}
+.statebar button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:38px;align-items:start}
+.phone-fit{position:relative;width:min(360px,100%);margin:6px 0 8px}
+.phone-wrap{width:360px;height:780px;transform-origin:top left;transform:scale(var(--ps,1))}
+.phone{position:relative;width:360px;height:780px;border-radius:46px;overflow:hidden;background:#07080a;color:#fff;font-family:var(--sans);box-shadow:0 0 0 7px #1d2026,0 0 0 8.5px #3b404a,0 28px 54px -24px rgba(0,0,0,.55);text-align:left}
+.phone button{border:0;background:none;padding:0;color:inherit;cursor:pointer;text-align:inherit}
+.phone button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:13px;align-content:start}
+.legend li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:11px;font-size:13.5px;line-height:1.7;color:var(--ink-2)}
+.legend .num{width:22px;height:22px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--ink);font:700 11px/20px var(--latin);text-align:center}
+.legend strong{color:var(--ink);font-weight:700}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:baseline}
+.specrow{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;font-size:12.5px;color:var(--muted);line-height:1.7}
+.specrow b{color:var(--ink-2);font-weight:700}
+.foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.8}
+
+/* ---------- 样机 1：拍摄页（截图为底） ---------- */
+.m-base{position:absolute;left:0;top:0;width:360px;height:auto;display:block;z-index:1}
+.m-mask{position:absolute;left:0;right:0;bottom:0;height:225px;z-index:5;background:linear-gradient(180deg,rgba(8,9,11,0) 0%,rgba(8,9,11,.4) 8%,rgba(8,9,11,.95) 15%,#08090b 21%,#08090b 100%)}
+.m-back{position:absolute;left:8px;top:31px;height:22px;padding:0 9px 0 4px;border-radius:999px;display:inline-flex;align-items:center;gap:1px;background:rgba(20,22,27,.66);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.04em;z-index:12;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.m-back .ic{width:12px;height:12px;stroke-width:2.4}
+.m-edit{position:absolute;left:11px;top:275px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#48bb87,var(--m-green-2));border:1px solid rgba(255,255,255,.42);box-shadow:0 2px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.28);color:#fff;z-index:12}
+.m-edit .ic{width:16px;height:16px;stroke-width:2.2}
+
+.m-panel{position:absolute;left:50%;bottom:102px;transform:translateX(-50%);width:300px;display:none;background:rgba(16,18,23,.86);border:1px solid var(--m-line);border-radius:20px;padding:10px 12px;z-index:18;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
+.m-row{display:flex;align-items:center;gap:8px;height:31px;font-size:11px;color:#eceae4}
+.m-row > span:first-child{width:34px;flex:none;color:rgba(255,255,255,.66);font-weight:600;letter-spacing:.04em}
+.m-ctl{flex:1;display:flex;align-items:center;justify-content:space-between}
+.m-ctl i{font-style:normal;width:32px;height:24px;border-radius:8px;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:14px;color:#fff;line-height:1}
+.m-ctl b{font:600 12px var(--latin);color:#fff}
+.m-seg{flex:1;display:flex;gap:4px}
+.m-seg em{flex:1;text-align:center;height:24px;line-height:24px;border-radius:8px;background:rgba(255,255,255,.08);font-style:normal;font-size:11px;color:rgba(255,255,255,.75);font-weight:600}
+.m-seg em.on{background:#f1efe9;color:#14161a;font-weight:700}
+.m-switchrow{flex:1;display:flex;align-items:center;justify-content:space-between}
+.m-switchrow em{font-style:normal;font-size:11.5px;color:#fff;font-weight:600}
+.m-toggle{position:relative;display:block;width:34px;height:20px;border-radius:10px;background:rgba(255,255,255,.2);flex:none}
+.m-toggle::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.m-toggle.on{background:var(--m-red)}
+.m-toggle.on::after{left:16px}
+.m-toggle.pink{background:linear-gradient(90deg,var(--m-pink),var(--m-peach))}
+.m-slide{flex:1;display:flex;align-items:center;gap:8px}
+.m-track{position:relative;flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.m-track i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,var(--m-pink),var(--m-peach))}
+.m-track u{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.m-slide b{width:22px;text-align:right;font:600 11.5px var(--latin);color:#fff}
+
+.m-beauty{position:absolute;left:12px;bottom:102px;height:30px;padding:0 11px 0 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,rgba(66,68,78,.74),rgba(22,24,30,.92));border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.05em;z-index:19;box-shadow:0 8px 18px rgba(0,0,0,.45),0 0 0 1px rgba(245,139,176,.16),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.m-beauty .ic{width:14px;height:14px;color:var(--m-pink)}
+.m-beauty:hover{border-color:rgba(245,139,176,.55)}
+
+.m-dock{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);height:72px;display:flex;align-items:center;border-radius:36px;background:linear-gradient(180deg,rgba(70,74,84,.55),rgba(22,24,30,.84));border:1px solid rgba(255,255,255,.2);box-shadow:0 14px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.16);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);z-index:20}
+.main-dock{gap:9px;padding:0 13px}
+.tools-dock{gap:2px;padding:0 9px;display:none}
+.m-prompter[data-state="tools"] .main-dock{display:none}
+.m-prompter[data-state="tools"] .tools-dock{display:flex}
+.m-prompter[data-state="layout"] .m-beauty,.m-prompter[data-state="beauty"] .m-beauty,.m-prompter[data-state="layout"] .b4,.m-prompter[data-state="beauty"] .b4{display:none}
+.m-prompter[data-state="layout"] .m-layout{display:block}
+.m-prompter[data-state="beauty"] .m-beauty-panel{display:block}
+.m-key{width:48px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
+.m-key .ic{width:17px;height:17px}
+.m-key span{font-size:9.5px;font-weight:600;letter-spacing:.04em;line-height:1}
+.m-rec{width:54px;gap:2px}
+.m-rec-ring{width:45px;height:45px;border-radius:50%;border:2px solid rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center}
+.m-rec-core{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff6f61,var(--m-red-2) 75%);box-shadow:0 0 14px rgba(255,80,64,.45)}
+.m-tkey{width:39px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;opacity:.95}
+.m-tkey .ic{width:15px;height:15px}
+.m-tkey span{font-size:9px;font-weight:600;letter-spacing:.03em;line-height:1}
+.b{position:absolute;width:17px;height:17px;border-radius:50%;background:#f4f2ed;color:#111418;font:700 10px/17px var(--latin);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:30}
+.b1{left:62px;top:33px}.b2{left:48px;top:283px}.b3{left:292px;top:282px}.b4{left:79px;top:654px}.b5{right:16px;top:706px}.b6{left:16px;top:747px}
+
+/* ---------- 样机 2：文稿页（纯 HTML 绘制） ---------- */
+.m-script{background:radial-gradient(120% 56% at 50% 0%,#1b1f27 0%,#0c0d10 58%,#08090b 100%)}
+.s-layer{position:absolute;inset:0;display:flex;flex-direction:column}
+.s-status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px 0 26px;font:700 12.5px var(--latin);color:#fff;position:relative}
+.s-island{position:absolute;left:50%;top:11px;width:88px;height:25px;border-radius:13px;background:#000;transform:translateX(-50%)}
+.s-right{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+.s-batt{position:relative;display:inline-block;width:22px;height:11px;border:1px solid rgba(255,255,255,.55);border-radius:3px;padding:1px}
+.s-batt i{display:block;height:100%;width:72%;border-radius:1px;background:#fff}
+.s-head{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 2px 18px}
+.s-head h3{margin:0;font-size:28px;font-weight:900;letter-spacing:.02em;display:flex;align-items:baseline;gap:8px}
+.s-count{font-size:11px;font-weight:600;color:#8b93a0;letter-spacing:.04em}
+.s-add{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);display:grid;place-items:center;color:#fff}
+.s-add .ic{width:16px;height:16px}
+.s-search{margin:10px 16px 6px;height:34px;border-radius:11px;background:rgba(255,255,255,.07);display:flex;align-items:center;gap:6px;padding:0 11px;color:#8b93a0;font-size:12px}
+.s-search .ic{width:14px;height:14px;opacity:.8}
+.s-row{width:100%;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.07)!important;transition:background .15s}
+.s-row:hover,.s-row:active{background:rgba(255,255,255,.05)}
+.s-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.s-txt b{font-size:14px;font-weight:700;color:#f2f0ea;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-txt em{font-style:normal;font-size:11px;color:#8b93a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-go{flex:none;display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 10px 0 8px;border-radius:999px;background:rgba(255,90,74,.16);border:1px solid rgba(255,90,74,.46);color:#ff9388;font-size:11px;font-weight:700;letter-spacing:.02em}
+.s-go .ic{width:9px;height:9px}
+.s-tabbar{position:absolute;left:12px;right:12px;bottom:22px;height:58px;border-radius:29px;background:linear-gradient(180deg,rgba(62,66,76,.62),rgba(22,24,30,.88));border:1px solid rgba(255,255,255,.16);display:grid;grid-template-columns:1fr 78px 1fr;align-items:center;padding:0 6px;box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.s-tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9.5px;font-weight:600;color:#8890a0}
+.s-tab .ic{width:18px;height:18px}
+.s-tab.on{color:#fff}
+.s-tabmid{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6px;font-size:9.5px;font-weight:700;color:#fff;cursor:pointer}
+.s-shoot{position:absolute;top:-17px;left:50%;transform:translateX(-50%);width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ff7c6e,var(--m-red-2) 72%);box-shadow:0 0 0 2.5px rgba(255,255,255,.9),0 8px 18px rgba(230,57,44,.5);display:flex;align-items:center;justify-content:center;color:#fff}
+.s-shoot .ic{width:20px;height:20px}
+.s-home{position:absolute;left:50%;bottom:7px;width:118px;height:4px;border-radius:2px;background:rgba(255,255,255,.4);transform:translateX(-50%)}
+.s-topbar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;margin-top:2px}
+.s-title{position:absolute;left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;letter-spacing:.02em}
+.s-cancel{font-size:13px;color:#9aa2af}
+.s-save{font-size:13px;font-weight:700;color:#ff7a6c}
+.s-field{padding:10px 18px 12px;border-bottom:1px solid rgba(255,255,255,.08);flex:none}
+.s-field label{display:block;font-size:10px;letter-spacing:.1em;color:#7e8693}
+.s-input{margin-top:4px;min-height:28px;display:flex;align-items:center;gap:2px;font-size:20px;font-weight:800;color:#f4f2ed;letter-spacing:.01em}
+.s-caret{display:inline-block;width:2px;height:21px;border-radius:1px;background:#ff7a6c;animation:cl-blink 1.1s steps(1) infinite}
+@keyframes cl-blink{50%{opacity:0}}
+.s-body{flex:1;min-height:0;padding:12px 18px 0;font-size:13.5px;line-height:1.95;color:#e2dfd8;white-space:pre-wrap;overflow:hidden;letter-spacing:.01em}
+.s-footer{flex:none;padding:8px 16px 30px}
+.s-primary{width:100%;height:50px;border-radius:25px;background:linear-gradient(180deg,#ff6557,#e63b2d)!important;color:#fff!important;font-size:15px!important;font-weight:700;letter-spacing:.08em;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 12px 24px -10px rgba(230,59,45,.6),inset 0 1px 0 rgba(255,255,255,.25)}
+.s-primary .ic{width:13px;height:13px}
+.s-footer p{margin:8px 0 0;text-align:center;font-size:10.5px;color:#858d9a}
+.s-toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%) translateY(6px);max-width:90%;padding:7px 13px;border-radius:999px;background:rgba(26,28,34,.96);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:11px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:40}
+.s-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- 其他内容版块 ---------- */
+.causes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.cause{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.cause .letter{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font:700 13px var(--latin);display:grid;place-items:center;margin-bottom:10px}
+.cause h4{margin:0 0 6px;font-size:15px;font-weight:800;line-height:1.45}
+.cause p{margin:0;font-size:13px;line-height:1.75;color:var(--muted)}
+.fixes{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:fx}
+.fixes li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px;box-shadow:var(--shadow)}
+.fixes li::before{counter-increment:fx;content:counter(fx);width:28px;height:28px;border-radius:9px;background:var(--green-soft);color:var(--green);font:700 13px/28px var(--latin);text-align:center}
+.fixes strong{display:block;font-size:14.5px;font-weight:800;margin-bottom:2px;line-height:1.5}
+.fixes span{display:block;font-size:13px;line-height:1.7;color:var(--muted)}
+
+.spotgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.spot{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:15px 16px;box-shadow:var(--shadow);min-width:0}
+.spot.pick{border-color:var(--beauty);box-shadow:0 0 0 1px var(--beauty),var(--shadow)}
+.spot .verdict{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted);margin-bottom:8px}
+.spot.pick .verdict{color:var(--beauty)}
+.spot h4{margin:0 0 6px;font-size:15px;font-weight:800;line-height:1.45}
+.spot p{margin:0;font-size:13px;line-height:1.7;color:var(--muted)}
+.twocol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panelbox{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.panelbox h4{margin:0 0 10px;font-size:14.5px;font-weight:800;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
+.panelbox h4 .ic{width:15px;height:15px;color:var(--beauty)}
+.panelbox.muted h4 .ic{color:var(--muted)}
+.panelbox ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.panelbox li{position:relative;padding-left:14px;font-size:13px;line-height:1.72;color:var(--ink-2)}
+.panelbox li::before{content:"";position:absolute;left:0;top:.68em;width:5px;height:5px;border-radius:50%;background:var(--beauty)}
+.panelbox.muted li::before{background:var(--line);border:1px solid var(--muted)}
+.panelbox li b{color:var(--ink);font-weight:700}
+.pill-demo{display:inline-flex;align-items:center;gap:5px;padding:6px 12px 6px 10px;border-radius:999px;background:linear-gradient(180deg,#3c3f48,#1e2128);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;box-shadow:0 8px 18px -8px rgba(0,0,0,.5),0 0 0 1px rgba(245,139,176,.2)}
+.pill-demo .ic{width:14px;height:14px;color:var(--m-pink)}
+
+.qlist{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:9px}
+.qlist li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+.qlist .q{width:36px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font:700 12px/26px var(--latin);text-align:center}
+.qlist strong{display:block;font-size:14px;font-weight:800;line-height:1.55;margin-bottom:2px}
+.qlist span{display:block;font-size:13px;line-height:1.7;color:var(--muted)}
+.qlist span b{color:var(--green);font-weight:700}
+.road{display:grid;gap:10px;margin-top:14px}
+.step{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px 16px;box-shadow:var(--shadow)}
+.step.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow)}
+.step .ver{font:700 13px var(--latin);color:var(--accent);line-height:1.5}
+.step .ver small{display:block;font:600 11px var(--sans);color:var(--muted);margin-top:3px;letter-spacing:.02em}
+.step h4{margin:0 0 4px;font-size:15px;font-weight:800;line-height:1.5}
+.step p{margin:0;font-size:13px;line-height:1.75;color:var(--muted)}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1120px){
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .causes,.spotgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:960px){
+  .sidebar{transform:translateX(-100%);width:min(286px,86vw);z-index:78;box-shadow:none}
+  .sidebar.open{transform:translateX(0);box-shadow:0 0 60px rgba(0,0,0,.55)}
+  .nav-collapsed .sidebar{transform:translateX(-100%)}
+  .nav-collapsed .sidebar.open{transform:translateX(0)}
+  .collapse-btn{display:none}
+  .reopen{display:none!important}
+  .mobile-bar{display:flex}
+  main{margin-left:0;padding-top:calc(64px + env(safe-area-inset-top,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .nav-collapsed main{margin-left:0}
+  .stage{grid-template-columns:minmax(0,1fr);gap:24px}
+  .phone-fit{margin-inline:auto}
+  .sec{scroll-margin-top:64px}
+  .twocol{grid-template-columns:minmax(0,1fr)}
+  .step{grid-template-columns:minmax(0,1fr);gap:6px}
+  .hero{padding-top:12px}
+}
+@media (max-width:620px){
+  .cards{grid-template-columns:minmax(0,1fr)}
+  .qlist li{grid-template-columns:36px minmax(0,1fr);gap:10px}
+  .fixes li{grid-template-columns:28px minmax(0,1fr);gap:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .sidebar,main{transition:none}
+  .s-caret{animation:none}
+  .s-toast{transition:none}
+}
+</style>
+
+<!-- 图标 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-reset" viewBox="0 0 24 24"><polyline points="1.5 4 1.5 10 7.5 10"/><path d="M3.8 15a9 9 0 1 0 2.2-9.4L1.5 10"/></symbol>
+    <symbol id="i-align" viewBox="0 0 24 24"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><line x1="4" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+    <symbol id="i-chev-left" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3l2 6.2L19 11l-6 1.8L11 19l-2-6.2L3 11l6-1.8z" fill="currentColor" stroke="none"/><path d="M19 14.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></symbol>
+  </defs>
+</svg>
+
+<!-- 左侧目录 -->
+<aside class="sidebar" id="sidebar" aria-label="目录">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div><b>CueLine</b><small>第三轮界面改版 · 视觉版</small></div>
+  </div>
+  <button class="collapse-btn" id="collapseBtn" type="button" aria-label="收起目录"><svg class="ic"><use href="#i-chev-left"/></svg></button>
+  <nav class="nav" id="nav" aria-label="章节">
+    <a href="#summary" class="on"><i>01</i><span>一句话结论</span></a>
+    <a href="#feedback"><i>02</i><span>最新反馈梳理</span></a>
+    <a href="#prompter"><i>03</i><span>拍摄页样机</span></a>
+    <a href="#scripts"><i>04</i><span>文稿页样机</span></a>
+    <a href="#naming"><i>05</i><span>命名对照表</span></a>
+    <a href="#lag"><i>06</i><span>卡顿诊断与修复</span></a>
+    <a href="#beauty"><i>07</i><span>美颜入口</span></a>
+    <a href="#plan"><i>08</i><span>待确认与排期</span></a>
+  </nav>
+  <div class="side-foot">
+    <b>怎么看</b>：手机样机可以点——切状态、点「排版」「更多」「美颜」，或者点文稿列表里的一行。<br>
+    V0.0.047 → V0.0.048 提案 · 2026-12-26
+  </div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+<button class="reopen" id="reopenBtn" type="button" aria-label="展开目录"><svg class="ic"><use href="#i-chev-left"/></svg>目录</button>
+<header class="mobile-bar">
+  <button class="menu-btn" id="menuBtn" type="button" aria-label="打开目录"><svg class="ic"><use href="#i-align"/></svg></button>
+  <span>CueLine 改版视觉稿</span>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <!-- 01 一句话结论 -->
+    <section id="summary" class="hero">
+      <div class="kicker"><span class="dot"></span>CueLine · 第三轮界面改版 · 2026-12-26</div>
+      <h1>先把样子摆出来，再动手</h1>
+      <p class="lede">这份视觉稿把你最新提的 4 条调整、文稿库的 3 个别扭、还有「美颜要显眼」放在一起讲清楚。中间那两台手机是可以点的：点「排版」「更多」「美颜」，或者点文稿列表里的一行，就能看到改完之后的样子。现在只是方案，产品代码一行没动。</p>
+      <div class="meta">
+        <span><i></i>底图：V0.0.047 真机截图</span>
+        <span><i></i>拍摄页 4 种状态 · 文稿页 2 种状态</span>
+        <span><i></i>拍板后从 V0.0.048 开工</span>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <span class="tag"><i style="background:var(--accent)"></i>底部四键</span>
+          <h3>复位 · 录制 · 排版 · 更多</h3>
+          <p>「排版」从「更多」里提到第 3 键，一步直达；「文稿」从底部下线，搬进「更多」并改叫「全屏」。</p>
+        </div>
+        <div class="card">
+          <span class="tag"><i style="background:var(--green)"></i>改名</span>
+          <h3>稿件库 → 文稿</h3>
+          <p>「文稿」这个名字还给文稿列表页；原来那个隐藏方框的功能改名「全屏」，放进「更多」横排第 1 格。</p>
+        </div>
+        <div class="card">
+          <span class="tag"><i style="background:var(--amber)"></i>拍摄页</span>
+          <h3>左上角「‹ 文稿」，整屏给画面</h3>
+          <p>拍摄页不再显示底部标签栏；想回文稿就从方框上方左上角点「‹ 文稿」，不再绕路。</p>
+        </div>
+        <div class="card">
+          <span class="tag"><i style="background:var(--beauty)"></i>美颜</span>
+          <h3>方框下方左侧，悬浮「✦ 美颜」</h3>
+          <p>贴着方框下沿，拇指够得到、不挡字幕，录制中也能点开；不用再进「更多」里翻。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 最新反馈梳理 -->
+    <section id="feedback" class="sec">
+      <div class="kicker"><span class="dot"></span>02 · 反馈梳理</div>
+      <h2>你这次说的，我拆成 8 条来落</h2>
+      <p class="sub">前 4 条是改名挪位，一句话就能落；中间 3 条是文稿库的问题，原因和修法在 06；最后 1 条是美颜的入口，放在 07。</p>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>编号</th><th>你说的问题</th><th>我理解的意思</th><th>怎么落</th></tr></thead>
+          <tbody>
+            <tr><td>1a</td><td>「稿件库」改为「文稿」</td><td>「文稿」这个名字让给文稿列表页</td><td>底部标签第 1 格、页面大标题、搜索和提示文案全部改成「文稿」 <span class="chip green">直接改</span></td></tr>
+            <tr><td>1b</td><td>现有「文稿」改为「全屏」</td><td>那个键其实是隐藏方框、全屏看画面，名字叫错了</td><td>按钮文案改为「全屏」，功能一点不变 <span class="chip green">直接改</span></td></tr>
+            <tr><td>1c</td><td>把「全屏」放进「更多」</td><td>它不该占着底部四键之一</td><td>「更多」横排第 1 格 = 全屏；横排变成 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起 <span class="chip green">直接改</span></td></tr>
+            <tr><td>1d</td><td>把「排版」从「更多」拿出来</td><td>「排版」比「全屏」常用得多，值得占第 3 键</td><td>底部四键 = 复位 · 录制 · 排版 · 更多；点「排版」直接弹排版面板 <span class="chip green">直接改</span></td></tr>
+            <tr><td>2a</td><td>点进稿件库编辑非常卡，点不动；点里面任何按钮都特别卡</td><td>体感是「点一下要等」</td><td>读完代码有 3 个高度怀疑的原因，见 06；V0.0.048 第一步真机复现、修复 <span class="chip amber">查因修复</span></td></tr>
+            <tr><td>2b</td><td>进去以后直接跳到录制界面</td><td>点一行 = 直接开拍，编辑入口被抢走了</td><td>点整行 = 进编辑页；行尾单独放「▶ 提词」小按钮，点它才开拍 <span class="chip amber">改交互</span></td></tr>
+            <tr><td>2c</td><td>想重新编辑只能在方框的「编辑」处改，很别扭</td><td>编辑和拍摄缠在一起了</td><td>文稿页成为主要编辑入口；方框左下角的铅笔保留为快捷方式，改成 40pt 绿色圆底 <span class="chip amber">改交互</span></td></tr>
+            <tr><td>美</td><td>美颜要放在相对显眼的位置</td><td>不能藏在「更多」里点好几下才看到</td><td>方框下方左侧悬浮「✦ 美颜」胶囊，点开就是美颜面板，见 07 <span class="chip pink">新入口</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="specrow"><b>还没定的</b>：上一轮留下的 5 个分歧（一行还是加拍摄大入口、整体比例、编辑键大小、跟读关闭后的颜色、方框默认高度）都收在 08，一起拍板。</p>
+    </section>
+
+    <!-- 03 拍摄页样机 -->
+    <section id="prompter" class="sec">
+      <div class="kicker"><span class="dot"></span>03 · 拍摄页样机</div>
+      <h2>拍摄页：四键归位，美颜露脸</h2>
+      <p class="sub">下面这台手机以 V0.0.047 真机截图为底，叠加了改版后的按钮。点上面的状态按钮，或者直接点手机里的「排版」「更多」「✦ 美颜」和「收起」。</p>
+      <div class="statebar" role="group" aria-label="切换拍摄页状态">
+        <button type="button" data-pstate="main" aria-pressed="true">常态</button>
+        <button type="button" data-pstate="layout" aria-pressed="false">点「排版」</button>
+        <button type="button" data-pstate="tools" aria-pressed="false">点「更多」</button>
+        <button type="button" data-pstate="beauty" aria-pressed="false">点「美颜」</button>
+      </div>
+      <div class="stage">
+        <div class="phone-fit">
+          <div class="phone-wrap">
+            <div class="phone m-prompter" id="prompterPhone" data-state="main" aria-label="改版后的拍摄页样机，可点按钮切换状态">
+              <img class="m-base" src="shots/prompter.png" alt="当前拍摄页真机截图（V0.0.047），作为改版底图" width="415" height="900">
+              <div class="m-mask" aria-hidden="true"></div>
+
+              <div class="m-back" aria-hidden="true"><svg class="ic"><use href="#i-chev-left"/></svg>文稿</div>
+              <div class="m-edit" aria-hidden="true"><svg class="ic"><use href="#i-pencil"/></svg></div>
+
+              <div class="m-panel m-layout" aria-hidden="true">
+                <div class="m-row"><span>字号</span><div class="m-ctl"><i>−</i><b>33</b><i>+</i></div></div>
+                <div class="m-row"><span>行高</span><div class="m-ctl"><i>−</i><b>1.15</b><i>+</i></div></div>
+                <div class="m-row"><span>边距</span><div class="m-ctl"><i>−</i><b>10%</b><i>+</i></div></div>
+                <div class="m-row"><span>对齐</span><div class="m-seg"><em class="on">左</em><em>中</em><em>右</em></div></div>
+                <div class="m-row"><span>断行</span><div class="m-switchrow"><em>智能断行</em><i class="m-toggle on"></i></div></div>
+              </div>
+
+              <div class="m-panel m-beauty-panel" aria-hidden="true">
+                <div class="m-row"><span>美颜</span><div class="m-switchrow"><em>美颜效果</em><i class="m-toggle pink on"></i></div></div>
+                <div class="m-row"><span>磨皮</span><div class="m-slide"><div class="m-track"><i style="width:30%"></i><u style="left:30%"></u></div><b>30</b></div></div>
+                <div class="m-row"><span>美白</span><div class="m-slide"><div class="m-track"><i style="width:15%"></i><u style="left:15%"></u></div><b>15</b></div></div>
+                <div class="m-row"><span>清晰</span><div class="m-slide"><div class="m-track"><i style="width:20%"></i><u style="left:20%"></u></div><b>20</b></div></div>
+              </div>
+
+              <button class="m-beauty" id="beautyPill" type="button" data-pgo="beauty" aria-label="美颜：点开美颜面板"><svg class="ic fill"><use href="#i-spark"/></svg>美颜</button>
+
+              <div class="m-dock main-dock" aria-hidden="true">
+                <span class="m-key"><svg class="ic"><use href="#i-reset"/></svg><span>复位</span></span>
+                <span class="m-key m-rec"><span class="m-rec-ring"><span class="m-rec-core"></span></span><span>录制</span></span>
+                <button class="m-key" type="button" data-pgo="layout" aria-label="打开排版面板"><svg class="ic"><use href="#i-align"/></svg><span>排版</span></button>
+                <button class="m-key" type="button" data-pgo="tools" aria-label="展开更多工具"><svg class="ic"><use href="#i-dots"/></svg><span>更多</span></button>
+              </div>
+
+              <div class="m-dock tools-dock" aria-hidden="true">
+                <span class="m-tkey"><svg class="ic"><use href="#i-expand"/></svg><span>全屏</span></span>
+                <span class="m-tkey"><svg class="ic"><use href="#i-gauge"/></svg><span>速度</span></span>
+                <span class="m-tkey"><svg class="ic"><use href="#i-sliders"/></svg><span>外观</span></span>
+                <span class="m-tkey"><svg class="ic"><use href="#i-arrow"/></svg><span>匀速</span></span>
+                <span class="m-tkey"><svg class="ic"><use href="#i-skip"/></svg><span>结尾</span></span>
+                <button class="m-tkey" type="button" data-pgo="main" aria-label="收起更多工具"><svg class="ic"><use href="#i-chev"/></svg><span>收起</span></button>
+              </div>
+
+              <span class="b b1" aria-hidden="true">1</span>
+              <span class="b b2" aria-hidden="true">2</span>
+              <span class="b b3" aria-hidden="true">3</span>
+              <span class="b b4" aria-hidden="true">4</span>
+              <span class="b b5" aria-hidden="true">5</span>
+              <span class="b b6" aria-hidden="true">6</span>
+            </div>
+          </div>
+        </div>
+        <ol class="legend">
+          <li><span class="num">1</span><div><strong>‹ 文稿</strong>　左上角返回键。点它回到文稿页；离开的瞬间相机、麦克风、跟读引擎全部停掉（卡顿修复的一部分）。</div></li>
+          <li><span class="num">2</span><div><strong>写文稿（绿色）</strong>　方框内左下角，40pt 圆底 + 白色铅笔，点它直接打开这篇的编辑页。位置不变，只是从白色小圆变绿、变大，和右下角同尺寸。</div></li>
+          <li><span class="num">3</span><div><strong>智能跟读（红色）</strong>　方框内右下角，保持 40pt。一左一右两个按钮像两个小轮子，不再一头大一头小。</div></li>
+          <li><span class="num">4</span><div><strong>✦ 美颜</strong>　方框下方左侧的悬浮胶囊。常态就在，录制中也在；点开就是美颜面板（总开关 + 磨皮 / 美白 / 清晰）。不用再进「更多」。</div></li>
+          <li><span class="num">5</span><div><strong>底部四键</strong>　复位 · 录制 · 排版 · 更多。第 3 键从「文稿」换成「排版」，点它直接弹排版面板；点「更多」仍是横排六格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。</div></li>
+          <li><span class="num">6</span><div><strong>拍摄页没有底部标签栏</strong>　整屏只属于画面和提词。切到「文稿」「设置」由文稿页底部那条标签栏负责（见 04）。</div></li>
+        </ol>
+      </div>
+      <p class="specrow"><span><b>尺寸</b>：托盘高 88pt · 四键 56pt · 录制键 54pt · 两角按钮 40pt（样机按真机比例缩到 360 宽绘制）</span><span><b>颜色</b>：红 #FF5A4A = 录制 / 跟读 · 绿 #2FA36B = 写文稿 · 暖粉 #F58BB0 = 美颜</span></p>
+    </section>
+
+    <!-- 04 文稿页样机 -->
+    <section id="scripts" class="sec">
+      <div class="kicker"><span class="dot"></span>04 · 文稿页样机</div>
+      <h2>文稿页：点一下是编辑，想开拍点「提词」</h2>
+      <p class="sub">文稿页从「一点就跳走」改成正常的文稿管理：整行点开是编辑页，行尾的小按钮才是直接开拍。点手机里的任意一行试试，再点「取消」「保存」「开始提词」或中间红色的「拍摄」。</p>
+      <div class="statebar" role="group" aria-label="切换文稿页状态">
+        <button type="button" data-sstate="list" aria-pressed="true">文稿列表</button>
+        <button type="button" data-sstate="edit" aria-pressed="false">编辑页</button>
+      </div>
+      <div class="stage">
+        <div class="phone-fit">
+          <div class="phone-wrap">
+            <div class="phone m-script" id="scriptPhone" data-state="list">
+              <div class="s-layer s-list">
+                <div class="s-status"><span>9:41</span><span class="s-island"></span><span class="s-right">5G<span class="s-batt"><i></i></span></span></div>
+                <div class="s-head">
+                  <h3>文稿<span class="s-count">5 篇</span></h3>
+                  <button class="s-add" type="button" aria-label="新建文稿"><svg class="ic"><use href="#i-plus"/></svg></button>
+                </div>
+                <div class="s-search"><svg class="ic"><use href="#i-search"/></svg><span>搜索文稿</span></div>
+                <div class="s-rows" id="scriptRows">
+                  <button class="s-row" type="button" data-open="产品介绍口播">
+                    <span class="s-txt"><b>产品介绍口播</b><em>大家好，欢迎来到今天的分享。今天想聊一个很简单的习惯…</em></span>
+                    <span class="s-go"><svg class="ic fill"><use href="#i-play"/></svg>提词</span>
+                  </button>
+                  <button class="s-row" type="button" data-open="通勤口播 · 三十秒">
+                    <span class="s-txt"><b>通勤口播 · 三十秒</b><em>早上好，今天想和你说一件事：把最重要的事先写下来。</em></span>
+                    <span class="s-go"><svg class="ic fill"><use href="#i-play"/></svg>提词</span>
+                  </button>
+                  <button class="s-row" type="button" data-open="未命名稿件">
+                    <span class="s-txt"><b>未命名稿件</b><em>各位，现在我们进行的是朗读测试环节，看看字会不会跟丢。</em></span>
+                    <span class="s-go"><svg class="ic fill"><use href="#i-play"/></svg>提词</span>
+                  </button>
+                  <button class="s-row" type="button" data-open="读书笔记 · 专注二十分钟">
+                    <span class="s-txt"><b>读书笔记 · 专注二十分钟</b><em>如果你也常被消息打断，不妨试试：一次只做一件事。</em></span>
+                    <span class="s-go"><svg class="ic fill"><use href="#i-play"/></svg>提词</span>
+                  </button>
+                  <button class="s-row" type="button" data-open="即兴测试稿（短句）">
+                    <span class="s-txt"><b>即兴测试稿（短句）</b><em>春天来了，风很轻。街角的花开了，空气里有青草的味道。</em></span>
+                    <span class="s-go"><svg class="ic fill"><use href="#i-play"/></svg>提词</span>
+                  </button>
+                </div>
+                <div class="s-tabbar">
+                  <span class="s-tab on"><svg class="ic"><use href="#i-doc"/></svg><span>文稿</span></span>
+                  <span class="s-tabmid" id="shootTab" role="button" tabindex="0" aria-label="拍摄"><span class="s-shoot"><svg class="ic"><use href="#i-video"/></svg></span><span>拍摄</span></span>
+                  <span class="s-tab"><svg class="ic"><use href="#i-gear"/></svg><span>设置</span></span>
+                </div>
+                <div class="s-home"></div>
+              </div>
+
+              <div class="s-layer s-edit" id="scriptEdit" hidden>
+                <div class="s-status"><span>9:41</span><span class="s-island"></span><span class="s-right">5G<span class="s-batt"><i></i></span></span></div>
+                <div class="s-topbar">
+                  <button class="s-cancel" type="button">取消</button>
+                  <span class="s-title">编辑稿件</span>
+                  <button class="s-save" type="button">保存</button>
+                </div>
+                <div class="s-field">
+                  <label>标题</label>
+                  <div class="s-input"><span id="editTitle">产品介绍口播</span><i class="s-caret"></i></div>
+                </div>
+                <div class="s-body" id="editBody"></div>
+                <div class="s-footer">
+                  <button class="s-primary" type="button"><svg class="ic fill"><use href="#i-play"/></svg>开始提词</button>
+                  <p>保存后回到文稿列表 · 想改随时回来改</p>
+                </div>
+              </div>
+
+              <div class="s-toast" id="scriptToast" role="status" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+        <ol class="legend">
+          <li><span class="num">1</span><div><strong>点整行 = 编辑页</strong>　改稿、写作都在这里完成，不再一点就跳去拍摄。</div></li>
+          <li><span class="num">2</span><div><strong>行尾「▶ 提词」= 直接开拍</strong>　以前整行的行为收进这个小按钮；想马上录，点它。</div></li>
+          <li><span class="num">3</span><div><strong>编辑页</strong>　右上「保存」立刻写入手机；底部红色大按钮「▶ 开始提词」= 保存并直接开拍。真机实现时，键盘弹起按钮会跟着抬到键盘上方。</div></li>
+          <li><span class="num">4</span><div><strong>底部标签栏</strong>　文稿 · 红色「拍摄」· 设置。拍摄永远是中间那个最大最红的圆钮，从文稿页也能一键开拍。</div></li>
+          <li><span class="num">5</span><div><strong>返回不卡</strong>　离开拍摄页就停机（相机 / 麦克风 / 跟读），文稿页和编辑页从此「点哪是哪」。这就是 06 要修的。</div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 05 命名对照 -->
+    <section id="naming" class="sec">
+      <div class="kicker"><span class="dot"></span>05 · 命名对照</div>
+      <h2>名字换位，一张表对清</h2>
+      <p class="sub">所有按钮名继续守「两个字」：复位 · 录制 · 排版 · 更多 · 全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起。下面这张表是改前改后的逐项对照，开发照着改、测试照着验。</p>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>位置</th><th>现在（V0.0.047）</th><th>改成</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>底部标签第 1 格 · 页面大标题</td><td><del>稿件库</del></td><td><ins>文稿</ins></td><td>页面标题、标签、搜索占位、提示文案一起改</td></tr>
+            <tr><td>拍摄页底部第 3 键</td><td><del>文稿</del></td><td><ins>排版</ins></td><td>从「更多」横排里提上来，一步直达，点开即排版面板</td></tr>
+            <tr><td>「更多」横排第 1 格</td><td><del>排版</del></td><td><ins>全屏</ins></td><td>同一个功能：隐藏提词方框、全屏看画面；只改名 + 挪位置</td></tr>
+            <tr><td>「更多」横排其余 5 格</td><td>速度 · 外观 · 匀速 · 结尾 · 收起</td><td>不变</td><td>横排仍是 6 格：全屏 · 速度 · 外观 · 匀速 · 结尾 · 收起</td></tr>
+            <tr><td>设置页提示文案</td><td class="mono">「⋯ → 排版」</td><td>不变</td><td>排版还在，只是更快到了，文案仍然成立</td></tr>
+            <tr><td>代码里的文件名</td><td class="mono">LibraryView / StageModeView</td><td>不动</td><td>只改界面文案，不改文件名，降低改坏的风险</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note green" style="margin-top:14px"><div><b>一句话记：</b>底部第 3 键 = 排版；想全屏去「更多」第一格；文稿列表页就叫「文稿」；原「文稿」那个键现在叫「全屏」。</div></div>
+    </section>
+
+    <!-- 06 卡顿诊断 -->
+    <section id="lag" class="sec">
+      <div class="kicker"><span class="dot"></span>06 · 卡顿诊断与修复</div>
+      <h2>文稿库为什么「点什么都卡」</h2>
+      <div class="note"><div><b>先说清楚：</b>下面是读完相关代码后的怀疑清单，还没在真机上装探针量过。V0.0.048 的第一步就是在真机上复现、量数据，确认哪一条最重，再按下面的方案修；修完用同一套用例复测。</div></div>
+      <div class="causes">
+        <div class="cause">
+          <div class="letter">A</div>
+          <h4>「点一行 = 直接开拍」，跳转和开工绑在一起</h4>
+          <p>现在点稿件行会立刻跳到拍摄页，同时当场创建提词引擎、配置并启动相机，这一串同步发生在主线程上：手先顿一下，界面再切走。你的体感就是「跳走还卡」。</p>
+        </div>
+        <div class="cause">
+          <div class="letter">B</div>
+          <h4>相机和麦克风「只开不关」</h4>
+          <p>相机管理目前只有启动、没有停下来的方法；离开拍摄页时只停了滚动和跟读，相机会话可能一直在后台跑。回到文稿页后点任何按钮都要和它抢主线程——这最像你说的「点任何一个按钮都特别卡」。</p>
+        </div>
+        <div class="cause">
+          <div class="letter">C</div>
+          <h4>编辑页盖在实时相机上</h4>
+          <p>从拍摄页的铅笔进编辑时，背后的相机预览和跟读还活着，再叠上键盘和输入框；三样一起压主线程，打字、点按钮就都慢了。</p>
+        </div>
+      </div>
+      <p class="specrow" style="margin-top:-6px;margin-bottom:16px"><span><b>还有一个小因素</b>：每次切到拍摄页都会重新建一遍视图和引擎（提词引擎、相机配置），没有复用。</span></p>
+
+      <h3 class="sub3">怀疑中的状态表（等真机确认）</h3>
+      <div class="tbl-wrap" style="margin-bottom:20px">
+        <table class="tbl">
+          <thead><tr><th>时刻</th><th>相机</th><th>麦克风 / 跟读</th><th>体感</th></tr></thead>
+          <tbody>
+            <tr><td>在拍摄页（正常）</td><td>开</td><td>开</td><td>跟读、录制正常</td></tr>
+            <tr><td>现在 · 回到文稿页</td><td>可能还在跑</td><td>可能还在跑</td><td><span class="chip red">点任何按钮都卡</span></td></tr>
+            <tr><td>现在 · 点一行稿件</td><td>当场启动 + 跳页（主线程同步做）</td><td>界面就绪后才可用</td><td><span class="chip red">顿一下才跳走</span></td></tr>
+            <tr><td>改后 · 文稿页 / 编辑页</td><td>关</td><td>关</td><td><span class="chip green">跟手，点哪是哪</span></td></tr>
+            <tr><td>改后 · 点「▶ 提词」或「拍摄」</td><td>后台准备 → 预览出现</td><td>点跟读键才开</td><td><span class="chip green">点击立刻有反馈，不顿</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="sub3">修法：四件事</h3>
+      <ol class="fixes">
+        <li><div><strong>离开就停机（最重要）</strong><span>给相机管理补上「停止」；离开拍摄页时把相机、跟读、显示链接、倒计时一起停掉，回到拍摄页再按需启动。</span></div></li>
+        <li><div><strong>开拍准备异步化</strong><span>提词引擎和相机配置挪出主线程：先响应点击（按压反馈 + 轻触感），预览随后出现，不让手指等。</span></div></li>
+        <li><div><strong>编辑不再压在相机上</strong><span>主路径改成从文稿页进编辑页；拍摄页的绿色铅笔保留为快捷方式，但打开前先暂停跟读、盖住相机画面。</span></div></li>
+        <li><div><strong>真机验收要有数据</strong><span>用 Instruments / 系统埋点量三段耗时：「点行 → 编辑页出现」「点提词 → 预览出现」「保存 → 回列表」，目标每段 300 毫秒内出界面、不掉帧；再真机跑一遍全链路留证。</span></div></li>
+      </ol>
+    </section>
+
+    <!-- 07 美颜入口 -->
+    <section id="beauty" class="sec">
+      <div class="kicker"><span class="dot"></span>07 · 美颜入口</div>
+      <h2>美颜：显眼，但不抢录制的戏</h2>
+      <p class="sub">你只说了「要显眼」。我把它落成一个具体的位置：提词方框下沿的左侧，悬浮一枚 <span class="pill-demo"><svg class="ic fill"><use href="#i-spark"/></svg>美颜</span> 胶囊。和方框一起出现、一起收起，录制中也一直在。</p>
+      <div class="spotgrid">
+        <div class="spot">
+          <span class="verdict">✗ 不选</span>
+          <h4>放进「更多」横排里</h4>
+          <p>要点两下才看到滑杆，录制中更找不到；「显眼」就不成立了。</p>
+        </div>
+        <div class="spot">
+          <span class="verdict">✗ 不选</span>
+          <h4>放进提词方框里面</h4>
+          <p>会盖住字幕。提词器最怕挡字，再显眼也不能占文字的位置。</p>
+        </div>
+        <div class="spot pick">
+          <span class="verdict">✓ 选定</span>
+          <h4>方框正下方左侧，悬浮胶囊</h4>
+          <p>拇指的自然落点，不挡字幕，和两角按钮站在同一条视觉带；录制中也能点开。</p>
+        </div>
+      </div>
+      <div class="twocol">
+        <div class="panelbox">
+          <h4><svg class="ic fill"><use href="#i-spark"/></svg>V1 面板长这样（点开 03 的「点美颜」看样机）</h4>
+          <ul>
+            <li><b>总开关「美颜」</b>：默认开；关掉 = 画面完全不处理（相当于抖音里的「无」）。</li>
+            <li><b>磨皮 30 · 美白 15 · 清晰 20</b>：三个滑杆，0–100，起点是「轻美颜」，面板里随时可调。</li>
+            <li><b>预览和录制同一条滤镜链</b>（Core Image / Metal）：屏幕上看到的就是录进视频里的，所见即所得。</li>
+            <li><b>面板从托盘上方弹出</b>：点「收起」或再点一次胶囊关闭；不挡方框里的字。</li>
+          </ul>
+        </div>
+        <div class="panelbox muted">
+          <h4><svg class="ic"><use href="#i-sliders"/></svg>V1 不做什么（留到 V2）</h4>
+          <ul>
+            <li>瘦脸、大眼、鼻梁、微笑、口红、腮红等<b>五官变形与妆容</b>——需要人脸关键点和素材库。</li>
+            <li>抖音那 29 项里，先把最常用的三样做稳：<b>磨皮、美白、清晰</b>。轻美颜不影响「真人感」。</li>
+            <li>不做一键「美颜模式」开关页，不给拍摄页再加一层复杂度。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08 待确认与排期 -->
+    <section id="plan" class="sec">
+      <div class="kicker"><span class="dot"></span>08 · 待确认与排期</div>
+      <h2>等你拍板的 6 件事，和接下来的顺序</h2>
+      <p class="sub">每一条我都给了建议，你只要说「可以」或者「改哪条」。定完就从 V0.0.048 开工。</p>
+      <ul class="qlist">
+        <li><span class="q">Q1</span><div><strong>底部是一行四键，还是另外加一个「拍摄」大入口？</strong><span>上一轮你提过两种想法。<b>建议</b>：保留一行四键；「拍摄」入口交给文稿页标签栏中间的红钮，拍摄页里不再叠一条标签栏，整屏留给画面。</span></div></li>
+        <li><span class="q">Q2</span><div><strong>界面比例「再缩小一点点」怎么落？</strong><span><b>建议</b>：提词方框默认高度从「大」降到「中」，四边留白多一点；字号默认不变（33）。</span></div></li>
+        <li><span class="q">Q3</span><div><strong>绿色编辑键：40pt 圆底 + 白色铅笔，绿色 #2FA36B，和红色跟读同尺寸。</strong><span>位置不动，只在方框内左下角；从 34pt 白色小圆改成 40pt 绿色圆。可以吗？</span></div></li>
+        <li><span class="q">Q4</span><div><strong>跟读关闭后的颜色？</strong><span><b>建议</b>：改成灰白，表示「没开」；不再是暗下去的红。</span></div></li>
+        <li><span class="q">Q5</span><div><strong>美颜入口放在方框下方左侧的「✦ 美颜」悬浮胶囊。</strong><span>这个位置和样子 OK 吗？</span></div></li>
+        <li><span class="q">Q6</span><div><strong>美颜 V1 范围：总开关 + 磨皮 30 / 美白 15 / 清晰 20，默认开。</strong><span>范围 OK 吗？</span></div></li>
+      </ul>
+
+      <h3 class="sub3">排期：先改界面和文稿页，再上美颜</h3>
+      <div class="road">
+        <div class="step now">
+          <div class="ver">V0.0.048<small>建议先做</small></div>
+          <div>
+            <h4>界面改版 + 文稿页重做 + 卡顿修复</h4>
+            <p>改名挪位（文稿 / 全屏 / 排版）；拍摄页左上角「‹ 文稿」+ 隐藏标签栏；绿色 40pt 编辑键、跟读同尺寸；文稿页点行=编辑、行尾「▶ 提词」、编辑页「开始提词」；离开拍摄页停机 + 开拍异步准备；比例和默认档位微调；真机全链路验收。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="ver">V0.0.049<small>紧接着</small></div>
+          <div>
+            <h4>美颜 V1</h4>
+            <p>总开关 + 磨皮 / 美白 / 清晰；「✦ 美颜」悬浮入口；预览与录制同一条滤镜链；真机开 / 关对比验收。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="ver">Phase 5<small>工程收尾</small></div>
+          <div>
+            <h4>稳定性和上架准备</h4>
+            <p>详见 <span class="mono">docs/待办.md</span> 的 C 区。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="ver">AI 1.0<small>之后</small></div>
+          <div>
+            <h4>智能提词</h4>
+            <p>详见 <span class="mono">docs/待办.md</span> 的 D 区。</p>
+          </div>
+        </div>
+      </div>
+      <div class="note green" style="margin-top:16px"><div><b>你看完之后</b>：回一句「按这个来」或指出要改的条目，我就从 V0.0.048 开工。文字版同步在 <span class="mono">docs/设计-第三轮界面改版.md</span>、<span class="mono">docs/美颜方案.md</span> 和 <span class="mono">docs/待办.md</span>。</div></div>
+    </section>
+
+    <footer class="foot">
+      CueLine 第三轮界面改版 · 视觉版 v1 · 2026-12-26 · 拍摄页样机以 V0.0.047 真机截图为底、HTML 叠加绘制；文稿页为纯 HTML 示意 · 最终界面以真机实现为准。
+    </footer>
+
+  </div>
+</main>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- 目录：折叠 / 抽屉 / 高亮 ---------- */
+  var root = document.documentElement;
+  var sidebar = document.getElementById('sidebar');
+  var scrim = document.getElementById('scrim');
+  var mobileQuery = window.matchMedia('(max-width: 960px)');
+
+  function storeGet(k){ try { return window.localStorage.getItem(k); } catch(e){ return null; } }
+  function storeSet(k, v){ try { window.localStorage.setItem(k, v); } catch(e){} }
+
+  if (storeGet('cl-visual-nav') === 'collapsed') root.classList.add('nav-collapsed');
+  document.getElementById('collapseBtn').addEventListener('click', function(){
+    root.classList.add('nav-collapsed');
+    storeSet('cl-visual-nav', 'collapsed');
+  });
+  document.getElementById('reopenBtn').addEventListener('click', function(){
+    root.classList.remove('nav-collapsed');
+    storeSet('cl-visual-nav', 'open');
+  });
+
+  function openDrawer(){ sidebar.classList.add('open'); scrim.hidden = false; }
+  function closeDrawer(){ sidebar.classList.remove('open'); scrim.hidden = true; }
+  document.getElementById('menuBtn').addEventListener('click', openDrawer);
+  scrim.addEventListener('click', closeDrawer);
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('.nav a'));
+  var sections = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  links.forEach(function(a){
+    a.addEventListener('click', function(){ if (mobileQuery.matches) closeDrawer(); });
+  });
+  function syncActive(){
+    var y = window.scrollY + 150;
+    var idx = 0;
+    for (var i = 0; i < sections.length; i++){
+      if (sections[i] && sections[i].offsetTop <= y) idx = i;
+    }
+    if ((window.innerHeight + window.scrollY) >= document.body.scrollHeight - 4) idx = sections.length - 1;
+    links.forEach(function(a, i){ a.classList.toggle('on', i === idx); });
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function(){
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(function(){ ticking = false; syncActive(); });
+  }, { passive: true });
+  syncActive();
+
+  /* ---------- 手机样机等比缩放 ---------- */
+  function fitPhones(){
+    var fits = document.querySelectorAll('.phone-fit');
+    for (var i = 0; i < fits.length; i++){
+      var fit = fits[i];
+      var wrap = fit.querySelector('.phone-wrap');
+      if (!wrap) continue;
+      var s = Math.min(1, fit.clientWidth / 360);
+      wrap.style.setProperty('--ps', String(s));
+      fit.style.height = Math.round(780 * s) + 'px';
+    }
+  }
+  window.addEventListener('resize', fitPhones);
+  fitPhones();
+
+  /* ---------- 拍摄页样机：状态切换 ---------- */
+  var pPhone = document.getElementById('prompterPhone');
+  var pButtons = Array.prototype.slice.call(document.querySelectorAll('[data-pstate]'));
+  function setPrompter(st){
+    pPhone.setAttribute('data-state', st);
+    pButtons.forEach(function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-pstate') === st ? 'true' : 'false'); });
+  }
+  pButtons.forEach(function(b){
+    b.addEventListener('click', function(){ setPrompter(b.getAttribute('data-pstate')); });
+  });
+  Array.prototype.slice.call(pPhone.querySelectorAll('[data-pgo]')).forEach(function(el){
+    el.addEventListener('click', function(){ setPrompter(el.getAttribute('data-pgo')); });
+  });
+
+  /* ---------- 文稿页样机：列表 / 编辑页 ---------- */
+  var sPhone = document.getElementById('scriptPhone');
+  var sList = sPhone.querySelector('.s-list');
+  var sEdit = document.getElementById('scriptEdit');
+  var editTitle = document.getElementById('editTitle');
+  var editBody = document.getElementById('editBody');
+  var toastEl = document.getElementById('scriptToast');
+  var toastTimer = null;
+  var sButtons = Array.prototype.slice.call(document.querySelectorAll('[data-sstate]'));
+
+  var BODIES = {
+    '产品介绍口播': '大家好，欢迎来到今天的分享。\n\n今天想和你聊一个很简单的习惯：把每天最重要的一件事，先写下来，再开始做。\n\n如果你也常常被消息打断，不妨试试看：开工前，先写下今天的三件事，然后只挑一件，专注二十分钟。',
+    '通勤口播 · 三十秒': '早上好，今天想和你说一件事：\n\n把最重要的事先写下来，再打开手机。\n\n不然一天过完，忙的都是别人的事。',
+    '未命名稿件': '各位，现在我们进行的是朗读测试环节，看看字会不会跟丢。\n\n语速正常，声音平稳，重点的地方稍微停一下。',
+    '读书笔记 · 专注二十分钟': '如果你也常被消息打断，不妨试试：\n\n一次只做一件事，只做二十分钟。\n\n时间到了就停下来，休息两分钟，再来一轮。',
+    '即兴测试稿（短句）': '春天来了，风很轻。\n\n街角的花开了，空气里有青草的味道。\n\n你说，这样的下午，适合出门走一走。'
+  };
+  var currentTitle = '产品介绍口播';
+
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function(){ toastEl.classList.remove('on'); }, 1700);
+  }
+  function syncScriptButtons(){
+    var st = sEdit.hidden ? 'list' : 'edit';
+    sButtons.forEach(function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-sstate') === st ? 'true' : 'false'); });
+  }
+  function openEdit(title){
+    currentTitle = title;
+    editTitle.textContent = title;
+    editBody.textContent = BODIES[title] || '';
+    sList.hidden = true;
+    sEdit.hidden = false;
+    sPhone.setAttribute('data-state', 'edit');
+    syncScriptButtons();
+  }
+  function closeEdit(){
+    sEdit.hidden = true;
+    sList.hidden = false;
+    sPhone.setAttribute('data-state', 'list');
+    syncScriptButtons();
+  }
+  sButtons.forEach(function(b){
+    b.addEventListener('click', function(){
+      if (b.getAttribute('data-sstate') === 'edit') openEdit(currentTitle);
+      else closeEdit();
+    });
+  });
+  Array.prototype.slice.call(sPhone.querySelectorAll('.s-row')).forEach(function(row){
+    row.addEventListener('click', function(e){
+      var title = row.getAttribute('data-open');
+      if (e.target && e.target.closest && e.target.closest('.s-go')){
+        showToast('「' + title + '」直接进入拍摄页 · 不经过编辑');
+        return;
+      }
+      openEdit(title);
+    });
+  });
+  sPhone.querySelector('.s-add').addEventListener('click', function(){ openEdit('未命名稿件'); });
+  sPhone.querySelector('.s-cancel').addEventListener('click', function(){ closeEdit(); });
+  sPhone.querySelector('.s-save').addEventListener('click', function(){ closeEdit(); showToast('已保存到文稿'); });
+  sPhone.querySelector('.s-primary').addEventListener('click', function(){ showToast('已保存 · 正在进入拍摄页…'); });
+  var shootTab = document.getElementById('shootTab');
+  shootTab.addEventListener('click', function(){ showToast('进入拍摄页'); });
+  shootTab.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); showToast('进入拍摄页'); } });
+  syncScriptButtons();
+
+  /* 手机屏幕较窄时，点击后把样机滚进视野（不改变页面其他行为） */
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeDrawer(); });
+})();
+</script>
