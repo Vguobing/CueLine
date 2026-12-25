@@ -109,8 +109,8 @@ final class PrompterViewModel {
             print("[CueLine] 布局尺寸变化: \(viewportSize) → \(size)")
         }
         viewportSize = size
-        // QCam 规格：浮窗屏幕上部居中、近乎全宽、高约 40%
-        panelSize = CGSize(width: min(size.width * 0.94, 520), height: min(size.height * 0.40, 380))
+        // QCam 规格：浮窗屏幕上部居中、近全宽（只上下移动，无需左右，放宽）、高约 40%
+        panelSize = CGSize(width: min(size.width * 0.98, 560), height: min(size.height * 0.40, 380))
         if !panelPlaced {
             panelTopPadding = 0 // 靠顶部（紧贴状态条下方、灵动岛正下方）
             panelLeadingPadding = max(0, (size.width - panelSize.width) / 2)
@@ -131,16 +131,14 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 拖把手二维移动浮窗（浮窗组 = 提词框 + 工具胶囊）
+    /// 拖把手移动浮窗（只上下移动，左右固定居中）
     func movePanel(by translation: CGSize) {
         if panelDragBase == nil {
             panelDragBase = CGSize(width: panelLeadingPadding, height: panelTopPadding)
         }
         guard let base = panelDragBase else { return }
-        let maxX = max(0, viewportSize.width - panelSize.width)
         let maxY = max(0, viewportSize.height - panelSize.height - 40)
-        panelLeadingPadding = max(0, min(maxX, base.width + translation.width))
-        // panelTopPadding 现在是「距顶部距离」：0=贴顶部，往下拖增大，底部留 40 给录制键
+        // 只上下移动；左右固定居中（panelLeadingPadding 不变）
         panelTopPadding = max(0, min(maxY, base.height + translation.height))
     }
 
@@ -163,20 +161,21 @@ final class PrompterViewModel {
     }
 
     func maxOffset() -> CGFloat {
-        // 最后一行也能回到 readLineOffset 锚点（读到最后一句停在框中间偏上，不滚出）
+        // 标准滚动：文字总高减可见高，能滚到「最后一行在框底」（看到结尾）
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
-        return max(0, CGFloat(br.lines.count - 1) * lineHeight)
+        let visibleHeight = panelSize.height - 16 - 8
+        return max(0, CGFloat(br.lines.count) * lineHeight - visibleHeight)
     }
 
     /// 当前阅读行在浮窗内的锚点位置（框中间偏上，眼神不上下扫；全 App 唯一口径）
     func readLineOffset() -> CGFloat { panelSize.height * 0.4 }
 
-    /// 游标 → 滚动目标：让当前阅读行顶部停在 readLineOffset 锚点
+    /// 游标 → 滚动目标：让当前阅读行顶部停在 readLineOffset 锚点（开头时 clamp 0，第一行贴顶）
     func targetOffset() -> CGFloat {
         guard let br = breakResult, !br.lines.isEmpty else { return 0 }
         let tokenIdx = max(0, min(engine.cursor - 1, scriptIndex.tokens.count - 1))
         let line = engine.cursor > 0 ? br.lineOfToken[tokenIdx] : 0
-        return CGFloat(line) * lineHeight
+        return max(0, CGFloat(line) * lineHeight - readLineOffset())
     }
 
     // MARK: - 每帧驱动（Timer 调用，替代 TimelineView）
@@ -235,7 +234,7 @@ final class PrompterViewModel {
         // 端到端验证日志：每秒一帧「游标 + 滚动偏移」，断言两者都在推进
         if now.timeIntervalSince(lastVerifyLog) >= 1 {
             lastVerifyLog = now
-            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) state=\(state.rawValue) running=\(isRunning) level=\(String(format: "%.2f", micLevel))")
+            print("[CueLine-VERIFY] cursor=\(engine.cursor)/\(scriptIndex.tokens.count) offset=\(Int(scroller.offset)) maxOff=\(Int(maxOffset())) lines=\(breakResult?.lines.count ?? -1) target=\(Int(targetOffset())) readLine=\(Int(readLineOffset())) panelH=\(Int(panelSize.height)) lh=\(Int(lineHeight)) state=\(state.rawValue) running=\(isRunning)")
         }
     }
 
@@ -255,8 +254,8 @@ final class PrompterViewModel {
 
     private func syncCursorFromOffset() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        // scrollOffset 现在直接等于「当前行号 × 行高」，除以行高即得行号
-        let line = Int(scroller.offset / lineHeight)
+        // 锚点行 = 滚动偏移 + 锚点位置 对应的行号
+        let line = Int((scroller.offset + readLineOffset()) / lineHeight)
         let clampedLine = max(0, min(line, br.lines.count - 1))
         let firstToken = br.lines[clampedLine].first ?? 0
         if firstToken > engine.cursor {
@@ -508,7 +507,7 @@ final class PrompterViewModel {
         lastTickDate = nil
         guard let br = breakResult, !br.lines.isEmpty else { return }
         // 松手后语音追踪从滑动位置续接（DragGesture.minimumDistance 已过滤轻点，不再设 24pt 阈值——否则轻滑会被跟读拉回「倒回」）
-        let line = max(0, min(Int(scroller.offset / lineHeight), br.lines.count - 1))
+        let line = max(0, min(Int((scroller.offset + readLineOffset()) / lineHeight), br.lines.count - 1))
         let token = br.lines[line].first ?? 0
         engine.takeover(cursor: token, currentCumulative: lastCumulative)
         // 精确对齐：把 offset 钉到 cursor 的目标位置，避免松手后 tick 再拉一下（倒回/前跳半行的元凶）

@@ -37,8 +37,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.cueline.p7baf5rl593
         DEVELOPMENT_TEAM: 7BAF5RL593
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: 0.0.037
-        CURRENT_PROJECT_VERSION: 37
+        MARKETING_VERSION: 0.0.038
+        CURRENT_PROJECT_VERSION: 38
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "CueLine 需要使用麦克风聆听你的朗读以驱动提词跟随。所有语音均在设备本地处理，不会上传。"
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "用于在设备端识别你的朗读进度。音频不会上传到任何服务器。"
