@@ -31,6 +31,8 @@ final class PrompterViewModel {
     var statusMessage = ""
     var isEngineActive = false // 语音后端是否已启动
     var isVoicePreparing = false // 语音链路准备中（模型下载 / tap 安装）
+    /// 用户意图：跟读一旦开启就固定常驻，只有用户手动关闭或离开页面才置 false
+    private var userWantsVoice = false
     var micLevel: Float = 0    // 麦克风音量（0~1，可视化「声音有没有进来」）
     var permissionDenied = false // 权限被拒时显示「去设置」按钮
     var toast: String = ""     // 短提示（如「语音跟踪已开启」，1.6 秒自动消失）
@@ -158,6 +160,8 @@ final class PrompterViewModel {
 
     func tick(now: Date) {
         guard breakResult != nil, viewportSize != .zero else { return }
+        // 用户手指拖动期间不得被自动滚动拉回（否则手一滑就弹回，看起来「滑不动」）
+        guard !scroller.isHeldByUser else { return }
         let target = targetOffset()
         let maxOff = maxOffset()
 
@@ -220,6 +224,7 @@ final class PrompterViewModel {
     func startVoice() {
         // 同步幂等：异步权限流程期间重复调用直接忽略（防多实例/多引擎）
         guard !isEngineActive, !isStartingVoice else { return }
+        userWantsVoice = true
         isStartingVoice = true
         statusMessage = ""
         Task {
@@ -303,7 +308,8 @@ final class PrompterViewModel {
             locale: Locale(identifier: "zh-CN"), contextualStrings: vocabulary,
             onCumulative: onCumulative, onLevel: onLevel,
             onModelNeeded: {}, onModelProgress: { _ in },
-            onFinal: {}, onUnavailable: {}, onError: onError
+            onFinal: { [weak self] in self?.handleFinalRestart() },
+            onUnavailable: {}, onError: onError
         )
         if started {
             print("[CueLine] SFSpeechRecognizer 兜底引擎已启动")
@@ -319,6 +325,7 @@ final class PrompterViewModel {
     }
 
     func stopVoice() {
+        userWantsVoice = false
         backend?.stop()
         backend = nil
         isVoicePreparing = false
@@ -332,11 +339,42 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
+    /// 跟读固定常驻：出错或自然结束时自动重连，只有用户手动关闭才真正停止
     private func handleError(_ msg: String) {
-        stopVoice()
+        guard userWantsVoice else { return }
+        print("[CueLine] 识别异常，准备自动重连: \(msg)")
         statusMessage = msg.contains("1110")
-            ? "识别引擎没有收到声音(1110)：请检查麦克风权限，或稍等几分钟让端侧模型下载完成再试。"
-            : msg
+            ? "识别引擎短暂未收到声音，正在自动恢复…"
+            : "语音识别中断，正在自动恢复…"
+        backend?.stop()
+        backend = nil
+        isEngineActive = false
+        isRunning = false
+        engine.reset()
+        scroller.reset()
+        lastCumulative = ""
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, self.userWantsVoice, !self.isEngineActive else { return }
+            self.startBackend()
+        }
+    }
+
+    private func handleFinalRestart() {
+        guard userWantsVoice else { return }
+        backend?.stop()
+        backend = nil
+        isEngineActive = false
+        isRunning = false
+        // SF 会话重建从头转写，引擎与游标必须同步归零，否则旧游标卡住无法重锚定
+        engine.reset()
+        scroller.reset()
+        lastCumulative = ""
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, self.userWantsVoice, !self.isEngineActive else { return }
+            self.startBackend()
+        }
     }
 
     /// 识别累积串 → 引擎窄窗口增量对齐（禁止全文搜索）
@@ -428,21 +466,18 @@ final class PrompterViewModel {
         lastTickDate = nil
     }
 
-    /// 一键置顶：停掉旧语音状态，把游标与滚动一起归零
+    /// 一键置顶：游标与滚动归零，保持跟读常驻
     func jumpToTop() {
-        stopVoice()
-        engine.reset()
-        scroller.reset()
+        engine.takeover(cursor: 0, currentCumulative: "")
+        scroller.seek(to: 0, maxOffset: maxOffset())
         lastCumulative = ""
         lastTickDate = nil
-        state = .waiting
         showToast("已回到开头")
     }
 
-    /// 一键到尾：把游标与滚动一起置到末尾
+    /// 一键到尾：游标与滚动置到末尾，保持跟读常驻
     func jumpToEnd() {
         guard let br = breakResult, !br.lines.isEmpty else { return }
-        stopVoice()
         let lastToken = max(0, scriptIndex.tokens.count - 1)
         engine.takeover(cursor: lastToken, currentCumulative: "")
         scroller.seek(to: maxOffset(), maxOffset: maxOffset())

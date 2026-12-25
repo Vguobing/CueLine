@@ -11,6 +11,13 @@ struct UpdateEntry: Identifiable {
 enum UpdateLog {
     /// 每次发版：新增一条在最上面，版本号 +0.0.001
     static let entries: [UpdateEntry] = [
+        UpdateEntry(version: "V0.0.025", date: "2026-12-25", items: [
+            "★ 真机根因修复：音频会话从 .measurement 改为 .videoRecording（保留 iOS 语音增强/AGC，解决「识别引擎没有收到声音」）",
+            "★ 智能跟读固定常驻：进入提词页自动开启，出错/结束自动重连，不自动取消",
+            "SF 端侧识别开箱即用，无需临时下载模型",
+            "跟读逐字推进经真机回灌端到端验证（游标 0→104，音量条满格跳动）",
+            "提词框顶部渐变不再遮挡首行；拖动期间不被自动滚动拉回；三个工具按钮不再停掉跟读"
+        ]),
         UpdateEntry(version: "V0.0.024", date: "2026-12-25", items: [
             "★ 架构重构：弃用全文对齐，改用 SFSpeechRecognizer + 窄窗口增量对齐（读到哪跟到哪，即兴加字原地等）",
             "修复跟随窗口与重锚定参数，禁止常见词一口气把游标弹到稿子中后段",

@@ -46,7 +46,7 @@ struct TeleprompterCanvas: View {
             }
             .offset(y: -vm.scroller.offset)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     /// 行文本着色：锚点行深色字压米金底；跟读中全白；已读行灰

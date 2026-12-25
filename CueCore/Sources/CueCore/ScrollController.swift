@@ -22,7 +22,7 @@ public final class ScrollController {
     private var voiceTimeAccumulator: TimeInterval = 0
 
     /// 用户手指按住稿件期间为 true：自动滚动暂停，手指接管 offset
-    private(set) var isHeldByUser: Bool = false
+    public private(set) var isHeldByUser: Bool = false
 
     public init() {}
 

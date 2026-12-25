@@ -165,6 +165,8 @@ struct PrompterView: View {
             }
             .onAppear {
                 vm.updateLayout(size: geo.size)
+                // 跟读固定常驻：进入提词页即自动开启，无需手动点
+                vm.startVoice()
                 VoiceModelPreheater.shared.preheatIfNeeded()
                 #if DEBUG
                 VoiceTestHarness.autoStartIfNeeded(vm)
@@ -283,9 +285,8 @@ struct TeleprompterPanel: View {
                     )
                     .mask(
                         LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .black, location: 0.10),
-                            .init(color: .black, location: 0.90),
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.94),
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     )

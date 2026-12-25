@@ -27,6 +27,8 @@ final class CameraManager: NSObject {
         // 之后语音识别与录制共享该会话，避免运行中重配导致录制中断/识别失效
         AudioSessionCoordinator.shared.claimCapture()
         session.beginConfiguration()
+        // 不让相机会话覆盖共享音频会话（对齐 Open Prompter：语音识别独占配置）
+        session.automaticallyConfiguresApplicationAudioSession = false
         session.sessionPreset = .high
         if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
            let input = try? AVCaptureDeviceInput(device: device),

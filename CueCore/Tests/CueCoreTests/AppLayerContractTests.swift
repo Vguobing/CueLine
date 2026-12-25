@@ -89,4 +89,24 @@ final class AppLayerContractTests: XCTestCase {
         XCTAssertTrue(src.contains("tap 已就绪") || src.contains("麦克风 tap 启动"),
                       "麦克风 tap 成功时必须有可核验日志（区分回灌与真机）")
     }
+
+    /// TDD-A8：音频会话必须用 .videoRecording（.measurement 会关闭语音处理导致识别零产出）
+    func testA8_AudioSessionUsesVideoRecordingMode() {
+        let src = appSource("CueLine/Voice/SpeechBackend.swift")
+        XCTAssertTrue(src.contains("mode: .videoRecording"),
+                      "必须使用 .videoRecording 保留 iOS 语音增强，否则 SFSpeechRecognizer 收不到声音")
+        XCTAssertFalse(src.contains("mode: .measurement"),
+                       "严禁使用 .measurement（关闭 AGC/语音处理，识别零产出）")
+        XCTAssertFalse(src.contains("automaticallyConfiguresApplicationAudioSession = true"),
+                       "相机不得覆盖共享音频会话")
+    }
+
+    /// TDD-A9：跟读固定常驻，错误与结束自动重连，只有用户手动关闭才停止
+    func testA9_VoiceFollowIsSticky() {
+        let vm = appSource("CueLine/Prompter/PrompterViewModel.swift")
+        XCTAssertTrue(vm.contains("userWantsVoice"), "必须有用户意图标志区分手动关闭与异常中断")
+        XCTAssertTrue(vm.contains("handleFinalRestart"), "识别自然结束必须自动重连")
+        XCTAssertFalse(vm.contains("statusMessage = msg.contains(\"1110\")") && vm.contains("stopVoice()\n        statusMessage"),
+                       "错误时不得 stopVoice 直接停掉跟读")
+    }
 }

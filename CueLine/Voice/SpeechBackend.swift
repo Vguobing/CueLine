@@ -85,8 +85,7 @@ final class SFSpeechBackend: SpeechBackend {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         // 仅端侧识别：隐私要求 + 无 60 秒服务端时长上限 + 可离线（PRD 0.3 第 4 条）
-        // 实验性：允许系统按需选择端侧或服务器识别（端侧模型缺失时仍可用）
-        request.requiresOnDeviceRecognition = false
+        request.requiresOnDeviceRecognition = true
         if !contextualStrings.isEmpty {
             request.contextualStrings = contextualStrings // 稿件词表注入，提升专名识别率
         }
@@ -107,6 +106,15 @@ final class SFSpeechBackend: SpeechBackend {
             }
         }
 
+        #if DEBUG
+        if let feedURL = VoiceTestHarness.audioFileURL {
+            AudioSessionCoordinator.shared.claimCapture()
+            Self.startFileFeedIntoSF(url: feedURL, request: request, onLevel: onLevel)
+            print("[CueLine] ⚠️ DEBUG SF 音频回灌（非麦克风）")
+            Task { @MainActor in onReady?() }
+            return true
+        }
+        #endif
         guard startAudioTap(request: request, onLevel: onLevel) else {
             print("[CueLine] SFSpeech 麦克风 tap 启动失败")
             stop(); return false
@@ -144,6 +152,32 @@ final class SFSpeechBackend: SpeechBackend {
         audioEngine = engine
         return true
     }
+
+    #if DEBUG
+    /// 把内置 TTS 音频按实时节奏喂进 SF 识别请求（与麦克风走同一条识别+对齐链路）
+    nonisolated private static func startFileFeedIntoSF(
+        url: URL,
+        request: SFSpeechAudioBufferRecognitionRequest,
+        onLevel: @escaping @MainActor (Float) -> Void
+    ) {
+        nonisolated(unsafe) let feedRequest = request
+        nonisolated(unsafe) let feedLevel = onLevel
+        Task.detached {
+            guard let file = try? AVAudioFile(forReading: url) else { return }
+            let frames = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
+            while !Task.isCancelled,
+                  let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames),
+                  (try? file.read(into: buf, frameCount: frames)) != nil,
+                  buf.frameLength > 0 {
+                feedRequest.append(buf)
+                let peak = MicLevel.peak(of: buf)
+                Task { @MainActor in feedLevel(peak) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            feedRequest.endAudio()
+        }
+    }
+    #endif
 
     func stop() {
         request?.endAudio()
@@ -494,7 +528,13 @@ final class AudioSessionCoordinator {
         guard claimCount == 1 else { return }
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
+            // 对齐 Open Prompter（MIT）已验证配置：videoRecording 模式保留 iOS 语音增强/AGC，
+            // .measurement 会关掉所有语音处理导致 SFSpeechRecognizer 收不到可识别的声音。
+            try session.setCategory(
+                .playAndRecord,
+                mode: .videoRecording,
+                options: [.allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker]
+            )
             try session.setActive(true)
         } catch {
             // 启动失败由引擎 start 的错误路径兜底上报
