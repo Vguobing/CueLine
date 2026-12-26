@@ -1,0 +1,11 @@
+这两年，AI 这个词 everyone is talking about。有人说它是新时代的 electricity，有人说它会拿走我们的工作。我想分享三个我自己的 small habits，也许对你有用。
+
+第一个习惯：把 AI 当成 thinking partner，而不是 answer machine。很多人打开 ChatGPT，第一句话就是 give me the answer。但更好的用法是：先写下你自己的 idea，再让 AI 帮你 challenge 它。比如写一篇稿子，你可以先问它：what am I missing? 它不会替你做决定，但会像一面镜子，把你的思路照得更清楚。好问题永远比好答案更值钱。
+
+第二个习惯：trust, but verify。AI 说话很 confident，但 confident 不等于 correct。它会 hallucinate，会编出不存在的 facts，也会忘记五分钟前你们聊过什么。所以，碰到数字，自己去 check；碰到引用，去找 source；遇到重要的决定，多问一句 why。工具很快，但 responsibility 永远是你自己的。
+
+第三个习惯：keep learning the basics。Prompt engineering 会变，models 会 upgrade，tools 会 come and go。但是 clear thinking、good writing、logical reasoning，这些基本功永远不会过时。我的做法是：every week，花半个小时，把这周学到的东西用最简单的话讲给一个朋友听。讲不清楚，就说明还没真正学会。AI 可以帮你写得更快，却没有办法替你决定 what to say。
+
+说到 work，我不认为 AI 会简单地取代人。真正会被取代的，是那些不愿意 change 的工作方式。愿意学新工具的人，会变成一个 one-person team；不愿意学的，可能要面对更大的 pressure。我身边已经有朋友，一个人加几个 AI tools，做出以前需要一个小团队才能完成的事。未来拉开差距的，不是你多会背几个 prompts，而是你能不能用一个 AI tool，把一件 real thing 从头到尾做成。
+
+最后，我想说：don't wait for AI to be perfect。从今天开始，pick one small task，let AI help you。你先试一次，再决定要不要相信它。好了，今天的分享就到这里，回头见。Thank you for listening.
