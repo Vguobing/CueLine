@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.048**（第三轮界面改版已交付：固定底栏 拍摄·文稿·设置 + 拍摄页五键工具栏 复位·美颜·录制·排版·更多（录制居中）+ 美颜面板 + 文稿页重做（点行=编辑/行尾▶提词/编辑页▶开始提词）+ 卡顿修复（离开拍摄页/全屏/编辑停相机）+ 40pt 绿色写文稿 + 跟读关闭灰白 + 方框默认高度改中 ｜ 之前：Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：美颜 V1 滤镜 V0.0.049（`docs/美颜V1-实现方案.md`）→ Phase 5 验收基建 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：Phase 5 验收基建 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -14,8 +14,8 @@
 | [`docs/待办.md`](docs/待办.md) | 用户真机反馈整理的待办（文字位置 / 自动断行 / 动态声波 / 工具条改版 / AI 与上架地基 / 美颜） |
 | [`docs/美颜-抖音采集报告.md`](docs/美颜-抖音采集报告.md) | 真机采集抖音「美颜」面板：29 项结构 / 默认值 / 滑杆 / 观感（截图在 `docs/美颜采集/抖音-截图/`） |
 | [`docs/稿件库重做.md`](docs/稿件库重做.md) | 稿件库交互重做：真机复现的问题、改法、测试（V0.0.047） |
-| [`docs/美颜方案.md`](docs/美颜方案.md) | 美颜 V1 决策：只做磨皮/美白/清晰、默认值、界面（入口=工具栏第 2 键 美颜）、技术路线、验收 |
-| [`docs/美颜V1-实现方案.md`](docs/美颜V1-实现方案.md) | 美颜 V1 滤镜实现方案预研（V0.0.049）：滤镜链公式 / 相机管线改造 / Mac 性能基准 / J10–J15 验收 / 四步实现顺序 |
+| [`docs/美颜方案.md`](docs/美颜方案.md) | 美颜 V1 决策（V0.0.049 已上线）：只做磨皮/美白/清晰、默认值、界面（入口=工具栏第 2 键 美颜）、技术路线、验收 |
+| [`docs/美颜V1-实现方案.md`](docs/美颜V1-实现方案.md) | 美颜 V1 滤镜实现方案预研 + 落地结果（V0.0.049 已落地）：滤镜链公式 / 相机管线改造 / Metal 融合内核真机 3.29ms/帧 / J12–J17 验收 / 四步实现顺序 |
 | `docs/稿件/` | 两篇 AI 主题口播稿 txt（英文 505 词 / 中英混合约 550 字），可导入 CueLine 试跟读与断行 |
 | [`docs/设计-第三轮界面改版.md`](docs/设计-第三轮界面改版.md) | 第三轮界面改版 v4 定稿（已落地 V0.0.048）：固定底栏=拍摄/文稿/设置；工具栏=复位/美颜/录制/排版/更多（录制居中）；改名挪位；文稿页交互；美颜面板；卡顿诊断与修法 |
 | [`docs/设计-第三轮界面改版-视觉版/index.html`](docs/设计-第三轮界面改版-视觉版/index.html) | 第三轮界面改版视觉版：可点的拍摄页/文稿页 HTML 样机（底图为 V0.0.047 真机截图） |
@@ -29,10 +29,11 @@
 
 ```
 CueCore/            平台无关引擎包（纯 Swift）
-  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements
-  Tests/            67 项单元测试
+  Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements · BeautyTuning
+  Tests/            81 项单元测试
 CueLine/            iOS App（SwiftUI，iOS 17+）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
+  Beauty/           美颜滤镜（BeautyCaptureEngine / BeautyMetalKernel / BeautyFilter / BeautyPreviewView）
   Voice/            SFSpeechRecognizer 端侧识别
   Library/ Settings/ Models/ Support/ App/
 UITests/            XCUITest（CueLineUITests / LibraryUITests / DeviceReviewUITests / DouyinReviewUITests / QCamReviewUITests）

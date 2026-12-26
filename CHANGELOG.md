@@ -12,6 +12,7 @@
 - **实时生效**：`PrompterView` 美颜 4 个 @AppStorage 键（`beautyEnabled / beautySmooth / beautyBright / beautyClear`）经 `CameraManager.setBeauty` → `OSAllocatedUnfairLock<BeautySettings>` 快照，下一帧起生效（含录制中）；`-resetSettings` 仍为 17 键（已含 4 个美颜键）
 - **生命周期**：`stopRunning()` 停会话前若有录制先收尾；`performStop()` 加 `engine.reset()`（清 latestImage / flush 预览）；新增 `[CueLine-VERIFY] 相机 startRunning 完成 / stopRunning 完成` 日志；切 tab / 全屏提词台 / 编辑 sheet 往返相机停启与预览恢复实测通过
 - **测试**：`CueCore` 新增 `BeautyTuningTests` 14 条（67 → 81 tests 全绿：默认值 / isIdentity / clamp / 参数映射 2.1·0.3·0.15·0.24·2.0 / 720p pixelScale / 单调满值 / 色调曲线软肩 / 肤色掩膜 5 肤色 ≥0.99 + 8 非肤色 <0.01 / LUT 布局索引 / dimension 兜底 / skinSharpenKeep=0.2）；真机 `DeviceReviewUITests` 新增 **J12–J17**（对应方案 J10–J15；现有 J10/J11 已占用）：J12 默认值与面板、J13 磨皮 100 录制、J14 总开关关/三项全 0/数值保留、J15 暂停继续+拍照、J16 切页/全屏往返停启相机、J17 持久化与 `-resetSettings`；三套既有 UI 测试保持全过
+- **默认启动页改为「拍摄」**（用户反馈）：打开 App 直接进「拍摄」页（有上次文稿 → 直接提词拍摄界面；没有 → 拍摄页里「选择一篇文稿开始提词」列表），不再先落在「文稿」页；`RootView.tab` 初值 0→1；`LibraryUITests` 启动先点底栏「文稿」、`DeviceReviewUITests` J1/R0 新增「启动默认停在拍摄」断言
 
 ## V0.0.048（2026-12-26）
 
