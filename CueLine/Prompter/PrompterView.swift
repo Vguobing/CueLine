@@ -541,7 +541,7 @@ struct PrompterView: View {
 
 // MARK: - 提词浮窗（拖动把手 + 文本区 + 红色声波圆钮）
 
-/// 底部工具栏可展开的 4 个设置面板（V0.0.048 起 2 字命名；美颜面板只落 UI 与数值保存，滤镜 V0.0.049 接入相机）
+/// 底部工具栏可展开的 4 个设置面板（V0.0.048 起 2 字命名；美颜面板 V0.0.049 起经 beautySettings 实时驱动相机滤镜）
 private enum PrompterPanelKind {
     case layout         // 排版：字号 / 行高 / 边距 / 对齐 / 断行
     case beauty         // 美颜：美颜开关 / 磨皮 / 美白 / 清晰

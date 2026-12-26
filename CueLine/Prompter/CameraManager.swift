@@ -13,7 +13,6 @@ final class CameraManager: NSObject {
     static let shared = CameraManager()
 
     let session = AVCaptureSession()
-    private let photoOutput = AVCapturePhotoOutput()
     /// 美颜采集引擎（V0.0.049）：Video/AudioDataOutput → 滤镜 → 预览（AVSampleBufferDisplayLayer）/
     /// AVAssetWriter 录制（暂停/继续 PTS 重排）/ 拍照共用同一滤镜链与同一输出帧（所见即所得）
     private let engine = BeautyCaptureEngine()
@@ -43,6 +42,9 @@ final class CameraManager: NSObject {
         }
         engine.onStatusText = { [weak self] text in
             Task { @MainActor in self?.statusText = text }
+        }
+        engine.onPhotoCaptured = { [weak self] cgImage, errorText in
+            Task { @MainActor in self?.handlePhotoCaptured(cgImage: cgImage, errorText: errorText) }
         }
     }
 
@@ -84,7 +86,6 @@ final class CameraManager: NSObject {
             session.addInput(micIn)
             audioInput = micIn
         }
-        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
         if !engine.attach(to: session) {
             print("[CueLine-VERIFY] 美颜管线挂载失败：无法添加视频数据输出")
         }
@@ -208,14 +209,38 @@ final class CameraManager: NSObject {
         return max(0, now.timeIntervalSince(start) - paused)
     }
 
+    /// 拍照（V0.0.049）：最新滤镜帧 → CGImage → 存相册（与预览/录制同一滤镜链；1080p 单帧）
     func capturePhoto() {
-        guard session.outputs.contains(photoOutput) else { return }
-        let settings = AVCapturePhotoSettings()
-        photoOutput.capturePhoto(with: settings, delegate: self)
+        engine.capturePhoto()
+    }
+
+    private func handlePhotoCaptured(cgImage: UncheckedSendableBox<CGImage>?, errorText: String?) {
+        if let errorText {
+            statusText = errorText
+            return
+        }
+        guard let cgImage else {
+            statusText = "拍照失败：无图像数据"
+            return
+        }
+        let image = UIImage(cgImage: cgImage.value, scale: 1, orientation: .up)
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                Task { @MainActor in self.statusText = "相册权限被拒" }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            } completionHandler: { ok, error in
+                Task { @MainActor in
+                    if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }
+                }
+            }
+        }
     }
 }
 
-extension CameraManager: AVCapturePhotoCaptureDelegate {
+extension CameraManager {
     /// 录制结束收尾（MainActor；由 engine.onRecordingFinished 转投）：整段搬自旧 fileOutput(_:didFinishRecordingTo:...)，
     /// 验证日志字符串一字不改。
     private func finishRecording(url outputFileURL: URL, error: Error?) {
@@ -308,39 +333,6 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 Task { @MainActor in
                     // 成功不打扰；仅失败时上屏提示
                     if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }
-                }
-            }
-        }
-    }
-
-    nonisolated func photoOutput(
-        _ output: AVCapturePhotoOutput,
-        didFinishProcessingPhoto photo: AVCapturePhoto,
-        error: Error?
-    ) {
-        // 在非隔离上下文先取数据，再跳主线程（避免跨域传递非 Sendable 的 photo）
-        let data = photo.fileDataRepresentation()
-        let photoError = error
-        Task { @MainActor in
-            if let photoError {
-                statusText = "拍照失败：\(photoError.localizedDescription)"
-                return
-            }
-            guard let data, let image = UIImage(data: data) else {
-                statusText = "拍照失败：无图像数据"
-                return
-            }
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                guard status == .authorized || status == .limited else {
-                    Task { @MainActor in self.statusText = "相册权限被拒" }
-                    return
-                }
-                PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest.creationRequestForAsset(from: image)
-                } completionHandler: { ok, error in
-                    Task { @MainActor in
-                        if !ok { self.statusText = error.map { "保存失败：\($0.localizedDescription)" } ?? "保存失败" }
-                    }
                 }
             }
         }

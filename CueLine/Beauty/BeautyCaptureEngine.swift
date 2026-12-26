@@ -31,6 +31,8 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
     var onRecordingFinished: (@Sendable (URL, Error?) -> Void)?
     /// 状态提示回调（如「录制失败：没有画面」）
     var onStatusText: (@Sendable (String) -> Void)?
+    /// 拍照回调（最新滤镜帧 → CGImage；nil + 文案 = 失败）。CGImage 用 UncheckedSendableBox 跨线程
+    var onPhotoCaptured: (@Sendable (UncheckedSendableBox<CGImage>?, String?) -> Void)?
 
     private let videoOutput = AVCaptureVideoDataOutput()
     private let audioOutput = AVCaptureAudioDataOutput()
@@ -493,6 +495,31 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
     func stop() {
         captureQueue.async { [weak self] in
             self?.finishRecordingOnQueue()
+        }
+    }
+
+    /// 拍照（V0.0.049）：取最新一帧过滤后的画面（latestImage，与预览/录制同一滤镜链）→ CGImage → onPhotoCaptured；
+    /// 1080p 单帧（旧 AVCapturePhotoOutput 12MP 的已知取舍，见方案 §2.5）。录制中 / 暂停中同样可用。
+    func capturePhoto() {
+        captureQueue.async { [weak self] in
+            guard let self else { return }
+            guard let image = self.latestImage else {
+                self.onPhotoCaptured?(nil, "拍照失败：画面尚未就绪")
+                return
+            }
+            let cg: CGImage?
+            if let renderer = self.renderer {
+                cg = renderer.makeCGImage(from: image)
+            } else {
+                let ctx = BeautyRenderer.makeSoftwareContext()
+                let cs = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+                cg = ctx.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: cs)
+            }
+            if let cg {
+                self.onPhotoCaptured?(UncheckedSendableBox(value: cg), nil)
+            } else {
+                self.onPhotoCaptured?(nil, "拍照失败：无图像数据")
+            }
         }
     }
 

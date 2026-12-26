@@ -50,6 +50,14 @@ final class DeviceReviewUITests: XCTestCase {
         t.tap()
     }
 
+    /// 杀 App 重启（可选 -resetSettings 还原 17 个设置键为默认值）
+    private func relaunch(resetSettings: Bool = false) {
+        app.terminate()
+        app.launchArguments = resetSettings ? ["-resetSettings"] : []
+        app.launch()
+        app.launchArguments = []
+    }
+
     /// 底栏「设置」
     private func openSettings() {
         let t = app.buttons["tabSettings"].firstMatch
@@ -565,5 +573,300 @@ final class DeviceReviewUITests: XCTestCase {
         attach("J11_切回拍摄")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "cueCanvas").firstMatch.exists, "切回拍摄页画布未恢复")
         XCTAssertTrue(app.buttons["menuBeauty"].exists, "切回拍摄页五键工具栏未恢复")
+    }
+
+    // MARK: - V0.0.049 美颜 V1 真机用例（J12–J17，对应 docs/美颜V1-实现方案.md §4.2 的 J10–J15；现有 J10/J11 已占用）
+
+    /// J12（方案 J10）：-resetSettings 后美颜默认值 开 / 磨皮 30 / 美白 15 / 清晰 20；预览有画面（非「相机不可用」）
+    func testJ12_BeautyDefaultsAndPanel() {
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(2)
+        let beauty = app.buttons["menuBeauty"].firstMatch
+        XCTAssertTrue(beauty.waitForExistence(timeout: 5), "工具栏没有「美颜」键")
+        beauty.tap()
+        sleep(1)
+        attach("J12_默认美颜面板")
+        let smooth = app.staticTexts.matching(identifier: "beautySmoothValue").firstMatch
+        let bright = app.staticTexts.matching(identifier: "beautyBrightValue").firstMatch
+        let clear = app.staticTexts.matching(identifier: "beautyClearValue").firstMatch
+        XCTAssertTrue(smooth.waitForExistence(timeout: 3), "美颜面板没有出现")
+        XCTAssertEqual(smooth.label, "30", "-resetSettings 后磨皮默认 30")
+        XCTAssertEqual(bright.label, "15", "-resetSettings 后美白默认 15")
+        XCTAssertEqual(clear.label, "20", "-resetSettings 后清晰默认 20")
+        let toggle = app.buttons["beautyToggle"].firstMatch
+        XCTAssertTrue(toggle.exists, "美颜总开关不存在")
+        XCTAssertEqual(toggle.value as? String, "开", "美颜总开关默认开")
+        XCTAssertFalse(app.staticTexts["相机不可用（可在设置中开启权限）"].exists, "默认开美颜时预览不应是相机不可用")
+        sleep(2)
+        attach("J12_默认美颜预览")
+        beauty.tap() // 收起
+        sleep(1)
+        attach("J12_收起面板")
+        XCTAssertTrue(app.buttons["moreButton"].waitForExistence(timeout: 3), "收起后应回到五键工具栏")
+    }
+
+    /// J13（方案 J11）：磨皮拉到 100 → 倒计时 → 录制 5s → 停止：全程无崩溃、无「录制失败」、停止后恢复五键
+    func testJ13_BeautyRecordHighSmooth() {
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(1)
+        let beauty = app.buttons["menuBeauty"].firstMatch
+        XCTAssertTrue(beauty.waitForExistence(timeout: 5), "工具栏没有「美颜」键")
+        beauty.tap()
+        sleep(1)
+        let smooth = app.staticTexts.matching(identifier: "beautySmoothValue").firstMatch
+        XCTAssertTrue(smooth.waitForExistence(timeout: 3), "美颜面板没有出现")
+        let plus = app.buttons["beautySmoothPlus"].firstMatch
+        for _ in 0..<14 { plus.tap() }
+        sleep(1)
+        XCTAssertEqual(smooth.label, "100", "磨皮 30 + 14×5 应到 100")
+        attach("J13_磨皮100")
+        beauty.tap() // 收起面板
+        sleep(1)
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
+        rec.tap()
+        let cd = app.descendants(matching: .any).matching(identifier: "countdownOverlay").firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 2), "点录制后应出现倒计时浮层")
+        let pause = app.buttons["recordPause"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 8), "倒计时结束应自动开录")
+        sleep(5)
+        attach("J13_录制中美颜100")
+        XCTAssertTrue(app.buttons["recordPhoto"].firstMatch.exists, "录制态应有拍照键")
+        rec.tap() // 停止
+        let gone = NSPredicate(format: "exists == false")
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: pause)], timeout: 8)
+        sleep(2)
+        attach("J13_停止后")
+        XCTAssertFalse(pause.exists, "停止后应退出录制态")
+        let notice = app.descendants(matching: .any).matching(identifier: "statusNotice").firstMatch
+        if notice.exists {
+            XCTAssertFalse(notice.label.contains("失败"), "停止后不应有录制失败提示：\(notice.label)")
+        }
+        XCTAssertTrue(app.buttons["menuBeauty"].waitForExistence(timeout: 5), "停止后应恢复五键工具栏")
+        relaunch(resetSettings: true) // 清场：还原默认，避免把磨皮 100 留给后续用例
+    }
+
+    /// J14（方案 J12）：总开关关 = 原图直通（bypass）；三项各拉到 0 等同原图；磨皮 100 → 关 → 开 数值保留
+    func testJ14_BeautyMasterOffAndZero() {
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(1)
+        let beauty = app.buttons["menuBeauty"].firstMatch
+        XCTAssertTrue(beauty.waitForExistence(timeout: 5), "工具栏没有「美颜」键")
+        beauty.tap()
+        sleep(1)
+        let toggle = app.buttons["beautyToggle"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3), "美颜总开关不存在")
+        let smooth = app.staticTexts.matching(identifier: "beautySmoothValue").firstMatch
+        let bright = app.staticTexts.matching(identifier: "beautyBrightValue").firstMatch
+        let clear = app.staticTexts.matching(identifier: "beautyClearValue").firstMatch
+        sleep(2)
+        attach("J14_美颜开_默认301520")
+
+        // 关总开关 → 预览原图（bypass 路径）；三行变暗不可调
+        toggle.tap()
+        sleep(2)
+        attach("J14_美颜关_原图")
+        XCTAssertEqual(toggle.value as? String, "关", "总开关应关闭")
+        XCTAssertFalse(app.buttons["beautySmoothPlus"].firstMatch.isEnabled, "关总开关后磨皮 + 应不可调")
+        XCTAssertFalse(app.buttons["beautyClearMinus"].firstMatch.isEnabled, "关总开关后清晰 − 应不可调")
+
+        // 开回 → 三项各调到 0（预览应与关总开关一致：三项全 0 = isIdentity = bypass）
+        toggle.tap()
+        sleep(1)
+        let sMinus = app.buttons["beautySmoothMinus"].firstMatch
+        let bMinus = app.buttons["beautyBrightMinus"].firstMatch
+        let cMinus = app.buttons["beautyClearMinus"].firstMatch
+        var guardCount = 0
+        while smooth.label != "0" && sMinus.isEnabled && guardCount < 25 { sMinus.tap(); guardCount += 1 }
+        guardCount = 0
+        while bright.label != "0" && bMinus.isEnabled && guardCount < 25 { bMinus.tap(); guardCount += 1 }
+        guardCount = 0
+        while clear.label != "0" && cMinus.isEnabled && guardCount < 25 { cMinus.tap(); guardCount += 1 }
+        sleep(2)
+        XCTAssertEqual(smooth.label, "0", "磨皮应调到 0")
+        XCTAssertEqual(bright.label, "0", "美白应调到 0")
+        XCTAssertEqual(clear.label, "0", "清晰应调到 0")
+        attach("J14_三项全0_等同原图")
+
+        // 磨皮拉到 100 → 关总开关 → 再开：数值保留
+        let plus = app.buttons["beautySmoothPlus"].firstMatch
+        for _ in 0..<20 { plus.tap() }
+        sleep(1)
+        XCTAssertEqual(smooth.label, "100", "磨皮应拉到 100")
+        toggle.tap()
+        sleep(1)
+        XCTAssertEqual(smooth.label, "100", "关总开关应保留数值")
+        XCTAssertFalse(plus.isEnabled, "关总开关时磨皮 + 不可调")
+        toggle.tap()
+        sleep(1)
+        XCTAssertEqual(toggle.value as? String, "开", "总开关应开回")
+        XCTAssertEqual(smooth.label, "100", "开回后数值应保留")
+        beauty.tap() // 收起
+        sleep(1)
+        attach("J14_收起面板")
+        relaunch(resetSettings: true)
+    }
+
+    /// J15（方案 J13）：录制中暂停（按钮变「继续」）→ 继续（变「暂停」，暂停区间不进成片）→ 拍照 → 停止
+    func testJ15_BeautyPauseResumeAndPhoto() {
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(1)
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "录制键不存在")
+        rec.tap()
+        let cd = app.descendants(matching: .any).matching(identifier: "countdownOverlay").firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 2), "点录制后应出现倒计时浮层")
+        let pause = app.buttons["recordPause"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 8), "倒计时结束应自动开录")
+        let tStart = Date()
+        sleep(2)
+
+        XCTAssertEqual(pause.label, "暂停", "录制中暂停键应显示「暂停」")
+        pause.tap()
+        sleep(1)
+        XCTAssertEqual(pause.label, "继续", "暂停后按钮应变成「继续」")
+        let tPauseTap = Date()
+        attach("J15_已暂停")
+        sleep(2)
+        pause.tap()
+        sleep(1)
+        XCTAssertEqual(pause.label, "暂停", "继续后按钮应恢复「暂停」")
+        let tResumeTap = Date()
+        attach("J15_已继续")
+        sleep(2)
+
+        let photo = app.buttons["recordPhoto"].firstMatch
+        XCTAssertTrue(photo.exists, "录制态应有拍照键")
+        photo.tap()
+        sleep(1)
+        attach("J15_录制中拍照后")
+
+        rec.tap() // 停止
+        let tStopTap = Date()
+        let gone = NSPredicate(format: "exists == false")
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: pause)], timeout: 8)
+        sleep(2)
+        XCTAssertFalse(pause.exists, "停止后应退出录制态")
+        let notice = app.descendants(matching: .any).matching(identifier: "statusNotice").firstMatch
+        if notice.exists {
+            XCTAssertFalse(notice.label.contains("失败"), "停止后不应有失败提示：\(notice.label)")
+        }
+        XCTAssertTrue(app.buttons["menuBeauty"].waitForExistence(timeout: 5), "停止后应恢复五键工具栏")
+        attach("J15_停止后")
+        let wall = tStopTap.timeIntervalSince(tStart)
+        let paused = tResumeTap.timeIntervalSince(tPauseTap)
+        print(String(format: "[J15] 墙钟录制=%.2fs 暂停段=%.2fs 预计成片≈%.2fs（暂停不计入）", wall, paused, wall - paused))
+    }
+
+    /// J16（方案 J14）：切到文稿 → 相机停；切回拍摄 → 预览恢复；往返后录制可用；全屏提词台进出相机恢复
+    func testJ16_BeautyLeavePageStopsCamera() {
+        openPrompter()
+        sleep(2)
+        attach("J16_拍摄页")
+        let scriptsTab = app.buttons["tabScripts"].firstMatch
+        XCTAssertTrue(scriptsTab.waitForExistence(timeout: 5), "底栏「文稿」不存在")
+        scriptsTab.tap()
+        sleep(2)
+        attach("J16_切到文稿")
+        XCTAssertTrue(app.buttons.matching(identifier: "scriptRow").firstMatch.waitForExistence(timeout: 8), "文稿列表未出现")
+        app.buttons["tabShoot"].firstMatch.tap()
+        let toggle = app.buttons["voiceToggle"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8), "切回拍摄页应就绪")
+        sleep(2)
+        attach("J16_切回拍摄_预览恢复")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "cueCanvas").firstMatch.exists, "切回拍摄页画布未恢复")
+        // 往返后录制仍可用（倒计时 → 录 2s → 停）
+        let rec = app.buttons["recordButton"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 5), "切回后录制键不存在")
+        rec.tap()
+        let pause = app.buttons["recordPause"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 8), "切回后倒计时结束应自动开录")
+        sleep(2)
+        attach("J16_往返后录制中")
+        rec.tap()
+        let gone = NSPredicate(format: "exists == false")
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: pause)], timeout: 8)
+        sleep(2)
+        XCTAssertTrue(app.buttons["menuBeauty"].waitForExistence(timeout: 5), "停止后应恢复五键工具栏")
+        // 全屏提词台进出：相机停 → 退出恢复
+        let more = app.buttons["moreButton"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "「更多」键不存在")
+        more.tap()
+        sleep(1)
+        let fullscreen = app.buttons["menuFullscreen"].firstMatch
+        XCTAssertTrue(fullscreen.waitForExistence(timeout: 3), "更多横排缺「全屏」")
+        fullscreen.tap()
+        sleep(2)
+        attach("J16_全屏提词台")
+        let close = app.buttons["stageClose"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "全屏收起键不存在")
+        close.tap()
+        sleep(2)
+        XCTAssertTrue(app.buttons["menuBeauty"].firstMatch.waitForExistence(timeout: 5), "退出全屏应恢复五键工具栏")
+        XCTAssertTrue(app.buttons["tabShoot"].firstMatch.waitForExistence(timeout: 5), "退出全屏应恢复底栏")
+        attach("J16_退出全屏")
+    }
+
+    /// J17（方案 J15）：面板改值（磨皮 30→50、美白 15→30、清晰 20→25、总开关关）→ 杀 App 重开仍在 → -resetSettings 还原默认
+    func testJ17_BeautyPersistence() {
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(1)
+        let beauty = app.buttons["menuBeauty"].firstMatch
+        XCTAssertTrue(beauty.waitForExistence(timeout: 5), "工具栏没有「美颜」键")
+        beauty.tap()
+        sleep(1)
+        let smooth = app.staticTexts.matching(identifier: "beautySmoothValue").firstMatch
+        let bright = app.staticTexts.matching(identifier: "beautyBrightValue").firstMatch
+        let clear = app.staticTexts.matching(identifier: "beautyClearValue").firstMatch
+        XCTAssertTrue(smooth.waitForExistence(timeout: 3), "美颜面板没有出现")
+        let toggle = app.buttons["beautyToggle"].firstMatch
+        XCTAssertEqual(smooth.label, "30")
+        XCTAssertEqual(bright.label, "15")
+        XCTAssertEqual(clear.label, "20")
+        XCTAssertEqual(toggle.value as? String, "开")
+
+        for _ in 0..<4 { app.buttons["beautySmoothPlus"].firstMatch.tap() }   // 30 → 50
+        for _ in 0..<3 { app.buttons["beautyBrightPlus"].firstMatch.tap() }   // 15 → 30
+        app.buttons["beautyClearPlus"].firstMatch.tap()                        // 20 → 25
+        toggle.tap()                                                           // 关
+        sleep(1)
+        XCTAssertEqual(smooth.label, "50", "磨皮应改为 50")
+        XCTAssertEqual(bright.label, "30", "美白应改为 30")
+        XCTAssertEqual(clear.label, "25", "清晰应改为 25")
+        XCTAssertEqual(toggle.value as? String, "关", "总开关应关")
+        attach("J17_改值后")
+
+        // 杀 App 重开（不带 -resetSettings）：数值保留
+        relaunch(resetSettings: false)
+        openPrompter()
+        sleep(1)
+        app.buttons["menuBeauty"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(smooth.waitForExistence(timeout: 3), "重开后美颜面板没有出现")
+        XCTAssertEqual(smooth.label, "50", "磨皮 50 应持久化")
+        XCTAssertEqual(bright.label, "30", "美白 30 应持久化")
+        XCTAssertEqual(clear.label, "25", "清晰 25 应持久化")
+        XCTAssertEqual(toggle.value as? String, "关", "总开关关应持久化")
+        attach("J17_重开仍保留")
+
+        // -resetSettings 重启 → 回到默认 开 / 30 / 15 / 20
+        relaunch(resetSettings: true)
+        openPrompter()
+        sleep(1)
+        app.buttons["menuBeauty"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(smooth.waitForExistence(timeout: 3), "reset 后美颜面板没有出现")
+        XCTAssertEqual(smooth.label, "30", "-resetSettings 应还原磨皮 30")
+        XCTAssertEqual(bright.label, "15", "-resetSettings 应还原美白 15")
+        XCTAssertEqual(clear.label, "20", "-resetSettings 应还原清晰 20")
+        XCTAssertEqual(toggle.value as? String, "开", "-resetSettings 应还原总开关开")
+        attach("J17_resetSettings还原默认")
+        app.buttons["menuBeauty"].firstMatch.tap()
+        sleep(1)
     }
 }

@@ -2,6 +2,17 @@
 
 > 版本号规则：V0.0.020 起步，每次交付 +0.0.001。本文件与 App 内「设置 → 版本与更新」同步维护。
 
+## V0.0.049（2026-12-26）
+
+- **美颜 V1 滤镜接入相机（预览 = 录制 = 拍照，同一条滤镜链同一帧）**：`AVCaptureVideoDataOutput`（BGRA 1080×1920 竖屏 90°、不镜像）+ `AVCaptureAudioDataOutput` → `captureQueue` 串行回调 → 一次滤镜渲染到输出 `CVPixelBuffer`（IOSurface 池）→ 三路共用同一份：预览（`AVSampleBufferDisplayLayer`，aspectFill + 水平镜像显示层翻转）/ 录制（`AVAssetWriter`）/ 拍照（最新滤镜帧）
+- **滤镜链（`CueCore/BeautyTuning` + `CueLine/Beauty/`）**：肤色软掩膜（YCbCr 色度窗口 + 亮度门 + 饱和度上限，只作用于皮肤）→ 磨皮（半分辨率等效高斯，σ = 0.92 × 7.0 × smooth% × pixelScale px）→ 美白（5 点色调曲线：中间调抬升 + 高光软肩）→ 清晰（亮度 unsharp，非皮肤 100% / 皮肤 20%）；总开关关 / 三项全 0 = 原图直通（逐字节 memcpy + `逐字节一致=true` 自检）。前置镜像只在预览显示层翻转，成片方向与非镜像与旧版一致
+- **真机性能（A17 Pro / iOS 27.3.1）**：原方案 Core Image 链默认档 30/15/20 实测 **12–13 ms/帧 @1080p**（RGBA8 13.0ms、720×1280 8.0ms，均超 ≤4ms 预算）→ 按方案 §3.3 第 4 步实现 **Metal 两趟融合内核**（`BeautyMetalKernel.swift`：趟1 横向 5 抽头高斯 + 趟2 纵向 5 抽头高斯/肤色掩膜/磨皮/美白/清晰，磨皮与清晰共用模糊）→ 默认档 **平均 3.0–4.0ms（10 窗口总均值 3.29ms）/ p95 3.5–7.4ms / 采集丢帧=0 / 写盘丢帧=0**（1080p 保持不降）；拉满 100/100/100 3.7–4.1ms；bypass 2.3ms；Metal 内核不可用 / 失败自动退回 Core Image 链（功能不变）。探针：`os_signpost`（BeautyFilterRender / BeautyFrameTotal）+ 每 120 帧 `[CueLine-VERIFY] 美颜滤镜耗时 …` + 丢帧计数 + 帧间隔自检
+- **录制切 AVAssetWriter**：H.264 1080p30 8Mbps HighAutoLevel + AAC 44.1k 单声道 64kbps；**暂停 / 继续**（iOS 17+ 全支持）= 暂停丢音视频帧 + host clock 累计 `pausedAccum` 把 PTS 整体前移（暂停区间不进成片，音频 `CMSampleBufferCreateCopyWithNewTiming` 重打时间戳）；验证日志 `[CueLine-VERIFY] 录制文件音轨验证: 视频轨=… 音频轨=… 时长=…s` / `[CueLine-VERIFY] 录制音频 RMS=…` 字符串一字不改；未录到帧 → 删文件并报「录制失败：没有画面」
+- **拍照**：`capturePhoto()` 取最新滤镜帧 `CIImage → CGImage → UIImage` 存相册（1080p 单帧；旧 `AVCapturePhotoOutput` 12MP 的已知取舍）；删除 `AVCaptureMovieFileOutput` / `AVCapturePhotoOutput` / `AVCapturePhotoCaptureDelegate` / `AVCaptureVideoPreviewLayer`
+- **实时生效**：`PrompterView` 美颜 4 个 @AppStorage 键（`beautyEnabled / beautySmooth / beautyBright / beautyClear`）经 `CameraManager.setBeauty` → `OSAllocatedUnfairLock<BeautySettings>` 快照，下一帧起生效（含录制中）；`-resetSettings` 仍为 17 键（已含 4 个美颜键）
+- **生命周期**：`stopRunning()` 停会话前若有录制先收尾；`performStop()` 加 `engine.reset()`（清 latestImage / flush 预览）；新增 `[CueLine-VERIFY] 相机 startRunning 完成 / stopRunning 完成` 日志；切 tab / 全屏提词台 / 编辑 sheet 往返相机停启与预览恢复实测通过
+- **测试**：`CueCore` 新增 `BeautyTuningTests` 14 条（67 → 81 tests 全绿：默认值 / isIdentity / clamp / 参数映射 2.1·0.3·0.15·0.24·2.0 / 720p pixelScale / 单调满值 / 色调曲线软肩 / 肤色掩膜 5 肤色 ≥0.99 + 8 非肤色 <0.01 / LUT 布局索引 / dimension 兜底 / skinSharpenKeep=0.2）；真机 `DeviceReviewUITests` 新增 **J12–J17**（对应方案 J10–J15；现有 J10/J11 已占用）：J12 默认值与面板、J13 磨皮 100 录制、J14 总开关关/三项全 0/数值保留、J15 暂停继续+拍照、J16 切页/全屏往返停启相机、J17 持久化与 `-resetSettings`；三套既有 UI 测试保持全过
+
 ## V0.0.048（2026-12-26）
 
 - **第三轮界面改版（定稿 v4）**：底部固定栏改为全宽贴底铺满、自绘（拍摄 · 文稿 · 设置，「拍摄」最左红色相机图标；隐藏系统 tabBar；全屏提词台时隐藏）；「稿件库」改名「文稿」，原「文稿」改名「全屏」并进「更多」第 1 格
