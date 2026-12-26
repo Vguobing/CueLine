@@ -7,8 +7,14 @@ import UIKit
 enum PrompterPalette {
     /// QCam 式红（语音跟踪开 / 工具条激活键 / 对齐选中）
     static let accentRed = Color(red: 0.89, green: 0.31, blue: 0.25)
-    /// 语音跟踪关闭时的米白底
+    /// 语音跟踪关闭时的米白底（保留旧名兼容）
     static let ivory = Color(red: 0.94, green: 0.92, blue: 0.88)
+    /// 语音跟踪关闭态的米白灰（V0.0.048：不再暗红；关 = 灰白，绿只给写文稿）
+    static let voiceOff = Color(red: 0.86, green: 0.85, blue: 0.82)
+    /// 美颜键 / 美颜面板的暖粉（#F58BB0）
+    static let beautyPink = Color(red: 245 / 255, green: 139 / 255, blue: 176 / 255)
+    /// 写文稿键的绿色（#2FA36B）
+    static let editGreen = Color(red: 47 / 255, green: 163 / 255, blue: 107 / 255)
 }
 
 /// 屏幕安全区：全屏 GeometryReader 忽略安全区后，用它兜底取刘海 / 灵动岛 / 底部横条高度
@@ -88,7 +94,7 @@ struct WaveformIcon: View {
         HStack(alignment: .center, spacing: 2.6) {
             ForEach(Array(Self.weights.enumerated()), id: \.offset) { _, w in
                 Capsule()
-                    .fill(Color.white.opacity(active ? 1.0 : 0.55))
+                    .fill(active ? Color.white : Color(red: 0.42, green: 0.41, blue: 0.38))
                     .frame(width: 3, height: barHeight(w))
             }
         }
@@ -123,7 +129,7 @@ struct VoiceToggleButton: View {
             }
         } label: {
             WaveformIcon(level: level, active: on)
-                .background(Circle().fill(on ? PrompterPalette.accentRed : PrompterPalette.ivory))
+                .background(Circle().fill(on ? PrompterPalette.accentRed : PrompterPalette.voiceOff))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -134,8 +140,9 @@ struct VoiceToggleButton: View {
 
 // MARK: - 提词播放页（Phase 2：QCam 对齐界面）
 
-/// 提词页：全屏相机预览 + 顶部自绘状态行（隐藏系统状态栏）+ QCam 式提词浮窗（左下角编辑键 + 右下角红色声波钮）+
-/// 底部四键玻璃托盘（复位 / 录制 / 文稿 / 更多）+ 全屏大字模式（文稿）
+/// 提词页（拍摄页）：全屏相机预览 + 顶部自绘状态行（隐藏系统状态栏）+ QCam 式提词浮窗（左下角绿色写文稿键 + 右下角声波钮）+
+/// 底栏上方的五键工具栏（复位 / 美颜 / 录制 / 排版 / 更多；更多横排六格：全屏 / 速度 / 外观 / 匀速 / 结尾 / 收起）+
+/// 全屏提词台（原「文稿模式」，V0.0.048 起叫「全屏」）
 struct PrompterView: View {
     let item: ScriptItem
     // 默认值与 SettingsView / PrompterViewModel 统一（QCam：字号 33、行高 1.15、速度档位 13）
@@ -149,16 +156,18 @@ struct PrompterView: View {
     @AppStorage("featherFraction") private var storedFeatherFraction = 0.13
     @AppStorage("readLineFraction") private var storedReadLineFraction = 0.56
     @AppStorage("panelOpacity") private var storedPanelOpacity = 0.35   // V0.0.047：默认 80% 压得近乎全黑 → 35% 通透玻璃
-    @AppStorage("panelHeightLevel") private var storedPanelHeightLevel = 2
+    @AppStorage("panelHeightLevel") private var storedPanelHeightLevel = 1   // V0.0.048：默认「大」→「中」
     @AppStorage("panelTopOffset") private var storedPanelTopOffset = 0.0
     @AppStorage("mirrorH") private var mirrorH = false
     @AppStorage("mirrorV") private var mirrorV = false
 
+    @Environment(RootChromeState.self) private var chrome: RootChromeState?
     @State private var vm: PrompterViewModel?
     @State private var camera = CameraManager.shared
-    @State private var editingItem: ScriptItem?     // 编辑键打开的稿件编辑器
-    @State private var isStageMode = false          // 文稿（全屏大字）模式
-    @State private var skipAutoVoiceOnReturn = false // 从文稿模式返回时不再自动开跟读（尊重用户在台内关掉的选择）
+    @State private var editingItem: ScriptItem?     // 写文稿键打开的稿件编辑器
+    @State private var isStageMode = false          // 全屏提词台（原文稿模式）
+    @State private var skipAutoVoiceOnReturn = false // 从全屏提词台返回时不再自动开跟读（尊重用户在台内关掉的选择）
+    @State private var resumeVoiceAfterEditor = false // 打开编辑页前跟读是否开着：sheet 关闭后按原状恢复
     @State private var countdownValue: Int? = nil   // 拍摄倒计时剩余秒数（nil=未在倒计时）
     @State private var countdownTask: Task<Void, Never>? = nil
 
@@ -170,13 +179,19 @@ struct PrompterView: View {
             .onChange(of: item.updatedAt) { _, _ in vm?.reloadScript() }
             // 设置页 / 面板共用的 @AppStorage 键：外部改动（如设置页滑杆、预设、镜像）同步到当前 VM
             .onChange(of: settingsSnapshot) { old, new in applySettingsChange(from: old, to: new) }
-            .sheet(item: $editingItem) { script in ScriptEditorView(item: script) }
+            .sheet(item: $editingItem, onDismiss: { handleEditorDismiss() }) { script in
+                ScriptEditorView(item: script)
+            }
             .onDisappear {
                 cancelCountdown()
                 vm?.stopTicking()
                 vm?.stopVoice()
+                // 离开拍摄页（切到文稿/设置）：停掉相机会话，避免后台空转拖慢其它页面（设计稿 §6-B）
+                camera.stopRunning()
+                // 保险：离开拍摄页时保证底部固定栏恢复显示
+                chrome?.isStageMode = false
             }
-        // 系统状态栏在 RootView 统一隐藏（tab == 1，提词页）；此处自绘顶部状态行（QCam 同款）
+        // 系统状态栏在 RootView 统一隐藏（tab == 1，拍摄页）；此处自绘顶部状态行（QCam 同款）
     }
 
     /// 设置页 / 面板共用的 @AppStorage 键快照：任一变化触发 applySettingsChange
@@ -231,24 +246,37 @@ struct PrompterView: View {
 
     private var baseContent: some View {
         // 注意用 ZStack 而不是 Group：Group 会把 .onDisappear 透传给条件分支，
-        // 导致「普通提词页 ↔ 提词台模式」切换时误触发 onDisappear 把语音/帧驱动停掉。
+        // 导致「普通提词页 ↔ 全屏提词台」切换时误触发 onDisappear 把语音/帧驱动停掉。
         ZStack {
             if let vm {
                 if isStageMode {
                     StageModeView(vm: vm, onExit: {
                         vm.setStageMode(false)
                         isStageMode = false
+                        // 退出全屏：恢复相机预览（进入全屏时已停掉）
+                        camera.resumeIfConfigured()
                     })
                 } else {
                     prompter(vm)
                 }
             } else {
-                Color.black.onAppear { makeViewModel() }
+                // 开拍准备异步化（设计稿 §6-2）：先让黑色底渲染出一帧，下一个主线程回合再建 VM（分词 / 拼音键），
+                // 不让「点提词 → 切页」第一帧卡住
+                Color.black
+                    .task {
+                        await Task.yield()
+                        guard vm == nil else { return }
+                        makeViewModel()
+                    }
             }
         }
     }
 
     private func makeViewModel() {
+        #if DEBUG
+        let t0 = CFAbsoluteTimeGetCurrent()
+        defer { print("[CueLine] makeViewModel 耗时 \(Int((CFAbsoluteTimeGetCurrent() - t0) * 1000))ms") }
+        #endif
         // 旧调参预设已随 FollowEngine.params 一起删除（FollowMatcher 不需要调参）
         let model = PrompterViewModel(script: item)
         #if DEBUG
@@ -279,18 +307,15 @@ struct PrompterView: View {
 
     private func prompter(_ vm: PrompterViewModel) -> some View {
         ZStack(alignment: .bottom) {
-            // 全屏相机预览 + 顶部状态行 + 提词浮窗（坐标 = 整屏坐标；浮窗左下角编辑键 → editingItem）
-            teleprompterArea(vm, onEdit: { editingItem = item })
-            // 底部四键玻璃托盘（复位 / 录制 / 文稿 / 更多）+ 横排工具行：悬浮在画面底部，单手拇指可达
+            // 全屏相机预览 + 顶部状态行 + 提词浮窗（坐标 = 整屏坐标；浮窗左下角写文稿键 → 编辑页）
+            teleprompterArea(vm, onEdit: { openEditor() })
+            // 底栏上方的五键工具栏（复位 / 美颜 / 录制 / 排版 / 更多）+ 更多横排六格 + 设置面板：
+            // 底边贴在底部固定栏上方（底栏内容高 + 间隙，与 RootView 共用 RootChrome；底部安全区取窗口实测值）
             BottomControlBar(vm: vm, camera: camera,
                              countdownValue: countdownValue,
                              onRecordTap: { handleRecordTap() },
-                             onEnterStage: {
-                                 skipAutoVoiceOnReturn = true
-                                 vm.setStageMode(true)
-                                 isStageMode = true
-                             })
-            .padding(.bottom, 12)
+                             onEnterStage: { enterStage(vm) })
+            .padding(.bottom, ScreenInsets.bottom + RootChrome.bottomBarHeight + RootChrome.dockGap)
         }
         // 拍摄倒计时中心浮层（不拦点击：倒计时中仍可点录制键取消）
         .overlay {
@@ -303,6 +328,36 @@ struct PrompterView: View {
         .overlay(alignment: .top) { toastOverlay(vm) }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        // 整屏坐标：工具栏 bottom padding 从屏幕物理底边算（含 Home 指示条安全区）
+        .ignoresSafeArea()
+    }
+
+    // MARK: - 全屏提词台 / 编辑页（卡顿修复：离开拍摄页、进全屏、编辑时都停相机）
+
+    /// 进入全屏提词台（原「文稿」）：只显示大字滚动，不需要相机 → 先停相机，退出时恢复
+    private func enterStage(_ vm: PrompterViewModel) {
+        skipAutoVoiceOnReturn = true
+        vm.setStageMode(true)
+        isStageMode = true
+        camera.stopRunning()
+    }
+
+    /// 点方框左下角「写文稿」：编辑不再压在实时相机 + 跟读上（设计稿 §6-C）→ 先停跟读与相机，sheet 关闭后恢复
+    private func openEditor() {
+        cancelCountdown()
+        resumeVoiceAfterEditor = (vm?.isRunning ?? false) || (vm?.isVoicePreparing ?? false)
+        vm?.stopVoice()
+        vm?.stopTicking()
+        camera.stopRunning()
+        editingItem = item
+    }
+
+    /// 编辑页关闭（保存 / 取消 / 下滑）：恢复相机预览；之前跟读开着的话重新开启（回到拍摄页状态与离开时一致）
+    private func handleEditorDismiss() {
+        camera.resumeIfConfigured()
+        guard resumeVoiceAfterEditor else { return }
+        resumeVoiceAfterEditor = false
+        vm?.startVoice()
     }
 
     // MARK: 拍摄倒计时（V0.0.047：按下录制键 → 3/5/7 秒倒计时 → 自动开录；倒计时中再点录制键 = 取消）
@@ -485,9 +540,10 @@ struct PrompterView: View {
 
 // MARK: - 提词浮窗（拖动把手 + 文本区 + 红色声波圆钮）
 
-/// 底部「更多 → 横排工具」可展开的 3 个设置面板（V0.0.047 起 2 字命名）
+/// 底部工具栏可展开的 4 个设置面板（V0.0.048 起 2 字命名；美颜面板只落 UI 与数值保存，滤镜 V0.0.049 接入相机）
 private enum PrompterPanelKind {
     case layout         // 排版：字号 / 行高 / 边距 / 对齐 / 断行
+    case beauty         // 美颜：美颜开关 / 磨皮 / 美白 / 清晰
     case speed          // 速度：档位
     case appearance     // 外观：浓度 / 高度
 }
@@ -545,52 +601,59 @@ struct TeleprompterPanel: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
             )
-            // 编辑稿件：方框左下角小玻璃圆钮（与右下角红色声波钮左右对称）
+            // 写文稿（V0.0.048）：方框左下角 40pt 绿色圆底（#2FA36B）+ 白色铅笔，与右下角 40pt 跟读钮同尺寸、padding 对称
             .overlay(alignment: .bottomLeading) {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onEdit()
                 } label: {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.85))
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color.black.opacity(0.28)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle().fill(
+                                LinearGradient(colors: [Color(red: 72 / 255, green: 187 / 255, blue: 135 / 255),
+                                                        PrompterPalette.editGreen],
+                                               startPoint: .top, endPoint: .bottom))
+                        )
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.42), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressableControlStyle())
                 .accessibilityIdentifier("editScriptButton")
-                .accessibilityLabel("编辑稿件")
+                .accessibilityLabel("写文稿")
                 .padding(.leading, 8)
-                .padding(.bottom, 7)
+                .padding(.bottom, 6)
             }
 
-            // 语音跟踪钮：方框内右侧中下边缘（QCam 位置）；红=开、米白=关
+            // 智能跟读钮：方框内右下角 40pt（QCam 位置）；红=开、米白灰=关（V0.0.048 不再暗红）
             VoiceToggleButton(vm: vm)
                 .padding(.trailing, 8)
-                .padding(.bottom, 4)
+                .padding(.bottom, 6)
         }
     }
 }
 
-// MARK: - 底部四键玻璃托盘 + 横排工具行 + 设置面板（V0.0.047 用户定稿：2 字命名）
+// MARK: - 底部五键工具栏 + 更多横排六格 + 设置面板（V0.0.048 定稿：2 字命名）
 
-/// 底部工具行当前状态
+/// 底部工具栏当前状态（V0.0.048）
 enum BottomMenuKind: Equatable {
-    case closed      // 四键常态：复位 / 录制 / 文稿 / 更多
-    case tools       // 点「更多」后原地横排展开：排版 / 速度 / 外观 / 匀速 / 结尾 / 收起
-    case layout      // 排版面板：字号 / 行高 / 边距 / 对齐 / 断行
-    case speed       // 速度面板：档位
-    case appearance  // 外观面板：浓度 / 高度
+    case closed      // 五键常态：复位 / 美颜 / 录制 / 排版 / 更多
+    case tools       // 点「更多」后原地横排展开：全屏 / 速度 / 外观 / 匀速 / 结尾 / 收起
+    case layout      // 排版面板：字号 / 行高 / 边距 / 对齐 / 断行（主行第 4 键直达）
+    case beauty      // 美颜面板：美颜开关 / 磨皮 / 美白 / 清晰（主行第 2 键直达）
+    case speed       // 速度面板：档位（从「更多」横排进）
+    case appearance  // 外观面板：浓度 / 高度（从「更多」横排进）
 
     /// 是否正在显示某个调节面板
-    var isPanelOpen: Bool { self == .layout || self == .speed || self == .appearance }
-    /// 是否处于工具行（横排展开，含面板展开时）
-    var showsTools: Bool { self != .closed }
+    var isPanelOpen: Bool { self == .layout || self == .beauty || self == .speed || self == .appearance }
+    /// 是否显示「更多」横排六格（含其上的 速度 / 外观 面板）
+    var showsToolsRow: Bool { self == .tools || self == .speed || self == .appearance }
 }
 
-/// 托盘键（V0.0.047）：上图标 + 下 2 字标签，统一触控区；高亮 = 浅白圆角底 + 红色图标
+/// 工具栏键（V0.0.047 起 2 字命名）：上图标 + 下 2 字标签，统一触控区；高亮 = 浅白圆角底 + 高亮色图标/文字
 struct DockKey: View {
     let icon: String
     let title: String
@@ -598,21 +661,38 @@ struct DockKey: View {
     var width: CGFloat = 56
     var highlighted: Bool = false
     var dimmed: Bool = false
+    /// 高亮色（默认红；美颜键用暖粉 #F58BB0）
+    var highlightColor: Color = PrompterPalette.accentRed
+    /// 图标常驻色（nil = 跟随高亮/白色；美颜键常驻暖粉）
+    var iconTint: Color? = nil
     let action: () -> Void
+
+    private var iconColor: Color {
+        if dimmed { return Color.white.opacity(0.28) }
+        if highlighted { return highlightColor }
+        if let iconTint { return iconTint }
+        return Color.white.opacity(0.92)
+    }
+
+    private var textColor: Color {
+        if dimmed { return Color.white.opacity(0.28) }
+        if highlighted { return highlightColor }
+        return Color.white.opacity(0.92)
+    }
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(iconColor)
                     .frame(height: 24)
                 Text(title)
                     .font(.system(size: 10.5, weight: .semibold))
                     .kerning(0.5)
                     .lineLimit(1)
+                    .foregroundStyle(textColor)
             }
-            .foregroundStyle(dimmed ? Color.white.opacity(0.28)
-                                    : (highlighted ? PrompterPalette.accentRed : Color.white.opacity(0.92)))
             .frame(width: width, height: 54)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.white.opacity(highlighted ? 0.16 : 0.001)))
@@ -712,12 +792,14 @@ struct RecordCountdownOverlay: View {
     }
 }
 
-/// 底部四键玻璃托盘 + 横排工具行（V0.0.047 用户定稿）：
-/// - 常态（4 键，统一 2 字）：[复位 56] [录制 62（白环红芯）] [文稿 56] [更多 56]
-/// - 录制态（3 键）：[暂停/继续] [停止（红芯形变方块 + 呼吸）] [拍照]
-/// - 点「更多」→ 胶囊原地横排展开：[排版] [速度] [外观] [匀速] [结尾] [收起]
-///   点 排版/速度/外观 → 对应面板从横排上方升起（再点一次或点收起收回四键）；匀速/结尾 执行后自动收起
-/// - 材质：通透玻璃（ultraThinMaterial + 薄黑底 0.30 + 顶部高光 + 渐变白描边），比 V0.0.045 的深黑块轻
+/// 底部五键工具栏 + 更多横排六格 + 设置面板（V0.0.048 定稿）：
+/// - 常态（5 键等宽列，统一 2 字）：[复位] [美颜] [录制 54pt 白环红芯] [排版] [更多] —— 录制键正好居中
+/// - 录制态（3 键）：[暂停/继续] [停止（红芯形变方块 + 呼吸）] [拍照]（不变）
+/// - 点「更多」→ 同栏原地横排展开六格：[全屏] [速度] [外观] [匀速] [结尾] [收起]
+///   点 速度/外观 → 对应面板从工具栏上方升起（再点同键或「收起」收回五键）；匀速/结尾/全屏 执行后自动收起
+/// - 主行「排版」「美颜」直达对应面板（再点同键收起，点另一键切换）
+/// - 外形：圆角长条（圆角 26），左右各留 10pt、高 72pt，贴在底部固定栏上方（间隙 RootChrome.dockGap）
+/// - 材质：通透玻璃（ultraThinMaterial + 薄黑底 0.30 + 顶部高光 + 渐变白描边）
 struct BottomControlBar: View {
     let vm: PrompterViewModel
     let camera: CameraManager
@@ -727,11 +809,18 @@ struct BottomControlBar: View {
 
     @State private var menu: BottomMenuKind = .closed
 
+    // 美颜面板数值（V0.0.048 只落面板与数值保存；滤镜接入相机在 V0.0.049）
+    @AppStorage("beautyEnabled") private var beautyEnabled = true
+    @AppStorage("beautySmooth") private var beautySmooth = 30
+    @AppStorage("beautyBright") private var beautyBright = 15
+    @AppStorage("beautyClear") private var beautyClear = 20
+
     var body: some View {
         VStack(spacing: 8) {
             if menu.isPanelOpen { panelCard }
-            capsule
+            bar
         }
+        .frame(maxWidth: .infinity)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: menu)
         .onChange(of: menu) { _, _ in syncExpandedReserve() }
         .onChange(of: camera.isRecording) { _, rec in
@@ -743,53 +832,72 @@ struct BottomControlBar: View {
         .onDisappear { vm.setExpandedPanelReserve(0) }
     }
 
-    // MARK: 托盘（常态四键 / 录制三键 / 横排工具）
+    // MARK: 工具栏（五键常态 / 录制三键 / 更多横排六格）
 
-    private var capsule: some View {
+    private var bar: some View {
         Group {
             if camera.isRecording {
                 recordingRow
-            } else if menu.showsTools {
+            } else if menu.showsToolsRow {
                 toolsRow
             } else {
                 mainRow
             }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 88)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .frame(height: RootChrome.prompterDockHeight)
         .background {
             ZStack {
-                Capsule().fill(.ultraThinMaterial)
-                Capsule().fill(Color.black.opacity(0.30))
-                Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.02)],
-                                              startPoint: .top, endPoint: .bottom))
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.30))
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.02)],
+                                         startPoint: .top, endPoint: .bottom))
             }
         }
         .overlay(
-            Capsule().strokeBorder(
+            RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(
                 LinearGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.08)],
                                startPoint: .top, endPoint: .bottom),
                 lineWidth: 1)
         )
-        // 注意：不要给胶囊容器加 accessibilityIdentifier——SwiftUI 会把容器标识覆盖到所有子按钮上
+        // 左右各留 RootChrome.prompterDockSideMargin（10pt），全宽贴底栏上方
+        .padding(.horizontal, RootChrome.prompterDockSideMargin)
+        // 注意：不要给容器加 accessibilityIdentifier——SwiftUI 会把容器标识覆盖到所有子按钮上
     }
 
-    /// 常态四键（统一 2 字）：复位 / 录制 / 文稿 / 更多
+    /// 常态五键（等宽列，统一 2 字）：复位 / 美颜 / 录制（居中）/ 排版 / 更多
     private var mainRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 0) {
             DockKey(icon: "arrow.counterclockwise", title: "复位", id: "jumpUp") {
                 vm.jumpToTop()
             }
+            .frame(maxWidth: .infinity)
+
+            DockKey(icon: "sparkles", title: "美颜", id: "menuBeauty",
+                    highlighted: menu == .beauty,
+                    highlightColor: PrompterPalette.beautyPink,
+                    iconTint: PrompterPalette.beautyPink) {
+                togglePanelFromMain(.beauty)
+            }
+            .frame(maxWidth: .infinity)
+
             RecordButton(isRecording: false, isPaused: false,
                          onStart: onRecordTap, onStop: {})
-            DockKey(icon: "arrow.up.left.and.arrow.down.right", title: "文稿", id: "stageButton") {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onEnterStage()
+                .frame(maxWidth: .infinity)
+
+            DockKey(icon: "textformat.size", title: "排版", id: "menuLayout",
+                    highlighted: menu == .layout) {
+                togglePanelFromMain(.layout)
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: "ellipsis", title: "更多", id: "moreButton",
-                    highlighted: menu.showsTools) {
+                    highlighted: menu.showsToolsRow) {
                 toggleMenu()
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -811,21 +919,28 @@ struct BottomControlBar: View {
         }
     }
 
-    /// 点「更多」后的横排工具行（统一 2 字）：排版 / 速度 / 外观 / 匀速 / 结尾 / 收起
+    /// 点「更多」后的横排六格（统一 2 字）：全屏 / 速度 / 外观 / 匀速 / 结尾 / 收起
     private var toolsRow: some View {
-        HStack(spacing: 4) {
-            DockKey(icon: "textformat.size", title: "排版", id: "menuLayout", width: 46,
-                    highlighted: menu == .layout) {
-                togglePanel(.layout)
+        HStack(spacing: 0) {
+            DockKey(icon: "arrow.up.left.and.arrow.down.right", title: "全屏", id: "menuFullscreen", width: 46) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                menu = .closed
+                onEnterStage()
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: "gauge.with.needle", title: "速度", id: "menuSpeed", width: 46,
                     highlighted: menu == .speed) {
                 togglePanel(.speed)
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: "circle.lefthalf.filled", title: "外观", id: "menuAppearance", width: 46,
                     highlighted: menu == .appearance) {
                 togglePanel(.appearance)
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: vm.isAutoScrolling ? "pause.fill" : "play.fill", title: "匀速",
                     id: "menuAutoScroll", width: 46, highlighted: vm.isAutoScrolling) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -833,24 +948,36 @@ struct BottomControlBar: View {
                 vm.toggleAutoScroll()
                 vm.showToast(vm.isAutoScrolling ? "开始匀速自动滚动" : "已停止自动滚动")
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: "arrow.down.to.line", title: "结尾", id: "menuJumpEnd", width: 46) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 menu = .closed
                 vm.jumpToEnd()
             }
+            .frame(maxWidth: .infinity)
+
             DockKey(icon: "chevron.down", title: "收起", id: "menuCollapse", width: 46) {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 menu = .closed
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
+    /// 「更多」：五键 ↔ 横排六格（若当前开着 排版/美颜 面板，点更多 = 收起面板、展开六格）
     private func toggleMenu() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        menu = (menu == .closed) ? .tools : .closed
+        menu = menu.showsToolsRow ? .closed : .tools
     }
 
-    /// 工具行里点 排版/速度/外观：再点同一项 = 收起面板（留在横排），点另一项 = 直接切换面板
+    /// 主行上的 排版 / 美颜：再点同键 = 收起；点另一键 = 直接切换面板
+    private func togglePanelFromMain(_ kind: BottomMenuKind) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        menu = (menu == kind) ? .closed : kind
+    }
+
+    /// 横排六格里点 速度 / 外观：再点同一项 = 收起面板（留在横排），点另一项 = 直接切换面板
     private func togglePanel(_ kind: BottomMenuKind) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         menu = (menu == kind) ? .tools : kind
@@ -861,18 +988,21 @@ struct BottomControlBar: View {
         switch menu {
         case .closed, .tools: vm.setExpandedPanelReserve(0)
         case .layout: vm.setExpandedPanelReserve(230)       // 5 行：字号 / 行高 / 边距 / 对齐 / 断行
+        case .beauty: vm.setExpandedPanelReserve(188)       // 4 行：美颜 / 磨皮 / 美白 / 清晰（5 行 230 − 1 行 42）
         case .speed: vm.setExpandedPanelReserve(60)         // 1 行：档位
         case .appearance: vm.setExpandedPanelReserve(100)   // 2 行：浓度 / 高度
         }
     }
 
-    // MARK: 设置面板卡片（横排工具上方升起；无返回行——再点所选键或「收起」收回）
+    // MARK: 设置面板卡片（工具栏上方升起，底边 = 工具栏顶 + 8；无返回行——再点所选键或「收起」收回）
 
     private var panelCard: some View {
         VStack(spacing: 0) {
             switch menu {
             case .layout:
                 panelRows(.layout)
+            case .beauty:
+                panelRows(.beauty)
             case .speed:
                 panelRows(.speed)
             case .appearance:
@@ -897,7 +1027,7 @@ struct BottomControlBar: View {
         .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
     }
 
-    // MARK: 三组设置行（统一 2 字行名；子控件 id 与旧面板保持一致）
+    // MARK: 四组设置行（统一 2 字行名；子控件 id 与旧面板保持一致；美颜面板为 V0.0.048 新增）
 
     @ViewBuilder
     private func panelRows(_ panel: PrompterPanelKind) -> some View {
@@ -921,6 +1051,17 @@ struct BottomControlBar: View {
                            onPlus: { vm.setTextMargin(vm.textMargin + 0.01) })
                 alignRow
                 smartBreakRow
+            case .beauty:
+                beautyToggleRow
+                beautySettingRow(icon: "wand.and.stars", title: "磨皮", value: $beautySmooth,
+                                 minusID: "beautySmoothMinus", plusID: "beautySmoothPlus",
+                                 valueID: "beautySmoothValue")
+                beautySettingRow(icon: "sun.max.fill", title: "美白", value: $beautyBright,
+                                 minusID: "beautyBrightMinus", plusID: "beautyBrightPlus",
+                                 valueID: "beautyBrightValue")
+                beautySettingRow(icon: "camera.filters", title: "清晰", value: $beautyClear,
+                                 minusID: "beautyClearMinus", plusID: "beautyClearPlus",
+                                 valueID: "beautyClearValue")
             case .appearance:
                 settingRow(icon: "circle.lefthalf.filled", title: "浓度",
                            value: "\(Int((vm.panelOpacity * 100).rounded()))%",
@@ -991,6 +1132,64 @@ struct BottomControlBar: View {
         .frame(height: 38)
     }
 
+    /// 美颜总开关行（默认开；关 = 不做任何处理，下方三行变暗不可调，保留数值）：暖粉胶囊，同「断行」开关样式
+    private var beautyToggleRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(PrompterPalette.beautyPink.opacity(0.9))
+                .frame(width: 18)
+            Text("美颜")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.9))
+            Spacer(minLength: 8)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                beautyEnabled.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(beautyEnabled ? "开" : "关")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .monospacedDigit()
+                        .frame(width: 16)
+                    ZStack(alignment: beautyEnabled ? .trailing : .leading) {
+                        Capsule()
+                            .fill(beautyEnabled ? PrompterPalette.beautyPink : Color.white.opacity(0.22))
+                            .frame(width: 40, height: 24)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 18, height: 18)
+                            .padding(.horizontal, 3)
+                            .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                    }
+                    .frame(width: 40, height: 24)
+                }
+                .padding(.leading, 8)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableControlStyle())
+            .accessibilityIdentifier("beautyToggle")
+            .accessibilityLabel("美颜")
+            .accessibilityValue(beautyEnabled ? "开" : "关")
+        }
+        .frame(height: 38)
+    }
+
+    /// 美颜三项滑杆行（磨皮 / 美白 / 清晰）：步进 5、范围 0…100；总开关关掉时整行变暗不可调（保留数值）
+    private func beautySettingRow(icon: String, title: String, value: Binding<Int>,
+                                  minusID: String, plusID: String, valueID: String) -> some View {
+        let dimmed = !beautyEnabled
+        let v = value.wrappedValue
+        return settingRow(icon: icon, title: title, value: "\(v)",
+                          minusID: minusID, plusID: plusID, valueID: valueID,
+                          minusDisabled: v <= 0, plusDisabled: v >= 100,
+                          dimmed: dimmed,
+                          onMinus: { value.wrappedValue = max(0, value.wrappedValue - 5) },
+                          onPlus: { value.wrappedValue = min(100, value.wrappedValue + 5) })
+    }
+
     private func panelHeightTitle(_ level: Int) -> String {
         switch level {
         case 0: return "小"
@@ -999,29 +1198,39 @@ struct BottomControlBar: View {
         }
     }
 
-    /// 一行设置：图标 + 名称 + Spacer +（− 数值 ＋）
+    /// 一行设置：图标 + 名称 + Spacer +（− 数值 ＋）；dimmed = 不可调变暗（美颜总开关关掉时）；valueID 给数值文本挂无障碍 id
     private func settingRow(icon: String, title: String, value: String,
                             minusID: String, plusID: String,
+                            valueID: String? = nil,
                             minusDisabled: Bool = false, plusDisabled: Bool = false,
+                            dimmed: Bool = false,
                             onMinus: @escaping () -> Void, onPlus: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.7))
+                .foregroundStyle(Color.white.opacity(dimmed ? 0.35 : 0.7))
                 .frame(width: 18)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.9))
+                .foregroundStyle(Color.white.opacity(dimmed ? 0.4 : 0.9))
             Spacer(minLength: 8)
-            stepButton("minus", id: minusID, label: "\(title)减小", disabled: minusDisabled, action: onMinus)
-            Text(value)
-                .font(.system(size: 14, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(Color.white.opacity(0.95))
-                .frame(width: 48)
-            stepButton("plus", id: plusID, label: "\(title)增大", disabled: plusDisabled, action: onPlus)
+            stepButton("minus", id: minusID, label: "\(title)减小", disabled: dimmed || minusDisabled, action: onMinus)
+            if let valueID {
+                valueLabel(value, dimmed: dimmed).accessibilityIdentifier(valueID)
+            } else {
+                valueLabel(value, dimmed: dimmed)
+            }
+            stepButton("plus", id: plusID, label: "\(title)增大", disabled: dimmed || plusDisabled, action: onPlus)
         }
         .frame(height: 38)
+    }
+
+    private func valueLabel(_ value: String, dimmed: Bool) -> some View {
+        Text(value)
+            .font(.system(size: 14, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(Color.white.opacity(dimmed ? 0.4 : 0.95))
+            .frame(width: 48)
     }
 
     private func stepButton(_ icon: String, id: String, label: String, disabled: Bool = false,

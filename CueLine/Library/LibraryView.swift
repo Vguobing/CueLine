@@ -3,14 +3,15 @@ import SwiftData
 import UniformTypeIdentifiers
 import UIKit
 
-/// 稿件库（F-01/F-02：新建、编辑、删除、搜索、导入 .txt / .md）
+/// 文稿页（原「稿件库」，V0.0.048 改名；F-01/F-02：新建、编辑、删除、搜索、导入 .txt / .md）
 ///
-/// 交互定稿（V0.0.047 稿件库重做）：
-/// - 一行一个主操作：点整行 = 用这篇稿子进入提词页（沿用 lastScriptID + .cuelineSwitchToPrompter）；
-///   行内不再嵌独立小按钮（旧版行尾铅笔按钮吃掉整行右侧 16%，还容易吞点击）
+/// 交互定稿（V0.0.048 第三轮界面改版）：
+/// - 整行点按 = 进编辑页（ScriptEditorView，isNew: false）；行尾「▶ 提词」小胶囊 = 直接用这篇开拍
+///   （沿用 lastScriptID + .cuelineSwitchToPrompter 跨 tab 跳到拍摄页）
+/// - 行 = HStack：主体按钮（id scriptRow）+ 行尾独立按钮（id scriptRowPrompt）——按钮不能嵌在整行 Button 里
 /// - 按压立即有反馈：高亮 + 轻微缩放（ScriptRowButtonStyle）+ 轻触感（UIImpactFeedbackGenerator .light）
 /// - 编辑 / 删除：左滑 actions（编辑蓝 / 删除红 destructive），长按 contextMenu 作为补充入口
-/// - 空库、搜索无结果都有空态
+/// - 空库、搜索无结果都有空态；底部给 RootView 自绘的固定底栏让出 56pt
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \ScriptItem.updatedAt, order: .reverse) private var scripts: [ScriptItem]
@@ -19,8 +20,10 @@ struct LibraryView: View {
     @State private var showImporter = false
     @State private var importError: String?
     @State private var editorRoute: EditorRoute?
+    /// 编辑页点「▶ 开始提词」：等 sheet 完全收起后（onDismiss）再切到拍摄页，避免 sheet 还在收起就切 tab
+    @State private var pendingPrompterItem: ScriptItem?
 
-    /// 编辑器 sheet 的目标：区分「新建草稿」（取消 / 下滑关闭要删掉空壳）与已有稿件
+    /// 编辑器 sheet 的目标：区分「新建草稿」（取消 / 下滑关闭要删掉空壳）与已有文稿
     private struct EditorRoute: Identifiable {
         let item: ScriptItem
         let isNew: Bool
@@ -40,14 +43,14 @@ struct LibraryView: View {
             Group {
                 if scripts.isEmpty {
                     ContentUnavailableView(
-                        "还没有稿件",
+                        "还没有文稿",
                         systemImage: "doc.text",
                         description: Text("点右上角 + 新建或导入")
                     )
                 } else if filtered.isEmpty {
                     // 搜索无结果也要有空态（旧版直接渲染空 List，像「点了没动静」）
                     ContentUnavailableView(
-                        "没有匹配的稿件",
+                        "没有匹配的文稿",
                         systemImage: "magnifyingglass",
                         description: Text("换个关键词试试")
                     )
@@ -55,17 +58,21 @@ struct LibraryView: View {
                     scriptList
                 }
             }
-            .navigationTitle("稿件库")
+            // 给底部固定栏让出空间（RootView 自绘底栏盖在内容下方 56pt）
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: RootChrome.bottomBarHeight)
+            }
+            .navigationTitle("文稿")
             // 旧版默认 placement 在 iOS 26/27 上把搜索框藏在「下拉才出现」里，改为常驻显示
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "搜索稿件"
+                prompt: "搜索文稿"
             )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { addNew() } label: { Label("新建空白稿件", systemImage: "square.and.pencil") }
+                        Button { addNew() } label: { Label("新建空白文稿", systemImage: "square.and.pencil") }
                         Button { showImporter = true } label: { Label("导入 .txt / .md 文件", systemImage: "square.and.arrow.down") }
                     } label: {
                         Image(systemName: "plus")
@@ -85,8 +92,16 @@ struct LibraryView: View {
             } message: {
                 Text(importError ?? "")
             }
-            .sheet(item: $editorRoute) { route in
-                ScriptEditorView(item: route.item, isNew: route.isNew)
+            .sheet(item: $editorRoute, onDismiss: {
+                // 编辑页点过「▶ 开始提词」：sheet 收起后再切到拍摄页（跨 tab 跳转沿用 .cuelineSwitchToPrompter）
+                if let pending = pendingPrompterItem {
+                    pendingPrompterItem = nil
+                    openInPrompter(pending)
+                }
+            }) { route in
+                ScriptEditorView(item: route.item, isNew: route.isNew, onStartPrompt: { item in
+                    pendingPrompterItem = item
+                })
             }
         }
     }
@@ -103,15 +118,42 @@ struct LibraryView: View {
     private var scriptList: some View {
         List {
             ForEach(filtered) { item in
-                // 整行就是唯一主操作：按钮里不再嵌按钮
-                Button {
-                    openInPrompter(item)
-                } label: {
-                    ScriptRowLabel(item: item)
+                // 一行两个独立命中区（不能把按钮嵌在整行 Button 里）：
+                // 主体整行 = 打开编辑页；行尾「▶ 提词」= 直接开拍
+                HStack(spacing: 8) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        edit(item)
+                    } label: {
+                        ScriptRowLabel(item: item)
+                    }
+                    .buttonStyle(ScriptRowButtonStyle())
+                    .accessibilityIdentifier("scriptRow")
+                    .accessibilityHint("打开编辑页")
+
+                    Button {
+                        openInPrompter(item)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("提词")
+                                .font(.system(size: 12, weight: .bold))
+                                .kerning(0.3)
+                        }
+                        .foregroundStyle(Color(red: 1.0, green: 0.58, blue: 0.53))
+                        .padding(.leading, 9)
+                        .padding(.trailing, 11)
+                        .frame(height: 30)
+                        .background(Capsule().fill(PrompterPalette.accentRed.opacity(0.16)))
+                        .overlay(Capsule().strokeBorder(PrompterPalette.accentRed.opacity(0.46), lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressableControlStyle())
+                    .accessibilityIdentifier("scriptRowPrompt")
+                    .accessibilityLabel("提词")
+                    .accessibilityHint("直接开始提词")
                 }
-                .buttonStyle(ScriptRowButtonStyle())
-                .accessibilityIdentifier("scriptRow")
-                .accessibilityHint("进入提词页")
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) {
                         delete(item)
@@ -141,7 +183,7 @@ struct LibraryView: View {
         }
     }
 
-    /// 主操作：设为当前提词稿并切到提词 Tab（轻触感；按压高亮 / 缩放由 ButtonStyle 负责）
+    /// 行尾「▶ 提词」/ 编辑页「▶ 开始提词」：设为当前提词稿并切到拍摄页（跨 tab 跳转沿用 lastScriptID + 通知）
     private func openInPrompter(_ item: ScriptItem) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         lastScriptID = item.id.uuidString
@@ -155,12 +197,13 @@ struct LibraryView: View {
         editorRoute = EditorRoute(item: item, isNew: true)
     }
 
+    /// 整行点按 / 左滑「编辑」/ 长按「编辑」→ 打开编辑页（V0.0.048：不再直接跳拍摄）
     private func edit(_ item: ScriptItem) {
         editorRoute = EditorRoute(item: item, isNew: false)
     }
 
     private func delete(_ item: ScriptItem) {
-        // 删的是正在提词的稿子：清掉 lastScriptID，提词 Tab 自动回落「选择一篇稿件开始提词」列表
+        // 删的是正在提词的稿子：清掉 lastScriptID，拍摄页自动回落「选择一篇文稿开始提词」列表
         if lastScriptID == item.id.uuidString { lastScriptID = "" }
         context.delete(item)
         // 显式落盘：SwiftData 自动保存要等 App 退后台才触发，被系统杀掉前可能丢删除（实测）
@@ -184,7 +227,7 @@ struct LibraryView: View {
                     try context.save()
                 } catch {
                     context.delete(item)
-                    importError = "无法保存稿件：\(error.localizedDescription)"
+                    importError = "无法保存文稿：\(error.localizedDescription)"
                 }
             } catch {
                 importError = "无法读取文件：\(error.localizedDescription)"
@@ -260,7 +303,7 @@ struct LibraryView: View {
     }
 }
 
-/// 稿件行内容：标题 + 约 40 字单行预览 + 尾部引导（chevron）
+/// 文稿行主体内容：标题 + 约 40 字单行预览（行尾留给独立的「▶ 提词」按钮，不再放 chevron）
 private struct ScriptRowLabel: View {
     let item: ScriptItem
 
@@ -288,9 +331,6 @@ private struct ScriptRowLabel: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
