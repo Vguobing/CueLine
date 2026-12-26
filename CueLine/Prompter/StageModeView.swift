@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// 提词台模式（QCam 式）：全屏黑底、超大字号显示当前稿，复用同一套滚动引擎（跟读 / 自动滚动继续生效）。
+/// 全屏提词台（原「文稿模式」，V0.0.048 起按钮文案叫「全屏」）：黑底、超大字号显示当前稿，复用同一套滚动引擎（跟读 / 自动滚动继续生效）。
 /// 顶部：中间橙点、右上角收起圆钮；底部：亮度滑杆 + 小工具条（开头/结尾/播放）+ 红色语音跟踪圆钮。
+/// 进入全屏时通过 RootChromeState 通知 RootView 隐藏底部固定栏（相机由 PrompterView 停掉，退出时恢复）。
 struct StageModeView: View {
     let vm: PrompterViewModel
     let onExit: () -> Void
 
+    @Environment(RootChromeState.self) private var chrome: RootChromeState?
     @State private var brightness: Double = 0.5
     @State private var savedBrightness: CGFloat?
     @State private var didSetupBrightness = false
@@ -25,7 +27,7 @@ struct StageModeView: View {
                     .frame(width: geo.size.width, height: canvasHeight)
                     .offset(y: vm.stageTopInset)
 
-                // 顶部中间橙点（提词台提示）
+                // 顶部中间橙点（全屏提词提示）
                 Circle()
                     .fill(Color.orange)
                     .frame(width: 7, height: 7)
@@ -48,7 +50,7 @@ struct StageModeView: View {
                 }
                 .buttonStyle(PressableControlStyle())
                 .accessibilityIdentifier("stageClose")
-                .accessibilityLabel("收起提词台")
+                .accessibilityLabel("退出全屏")
                 .position(x: geo.size.width - 16 - 21, y: safeTop + 4 + 21)
 
                 // 底部：亮度滑杆 + 小工具条 + 语音跟踪圆钮
@@ -90,6 +92,8 @@ struct StageModeView: View {
                 }
             }
             .onAppear {
+                // 全屏提词台显示中：隐藏底部固定栏
+                withAnimation(.easeInOut(duration: 0.2)) { chrome?.isStageMode = true }
                 // 提词台排版（大字号、全屏高度）+ 帧驱动（切标签页回来时重启）+ 保存当前屏幕亮度
                 vm.updateLayout(size: geo.size, safeTop: safeTop)
                 vm.startTicking()
@@ -104,7 +108,8 @@ struct StageModeView: View {
         .preferredColorScheme(.dark)
         .toolbar(.hidden, for: .tabBar)
         .onDisappear {
-            // 退出提词台：把系统亮度还给用户（避免屏幕一直偏暗/偏亮）
+            // 退出全屏提词台：恢复底部固定栏 + 把系统亮度还给用户（避免屏幕一直偏暗/偏亮）
+            withAnimation(.easeInOut(duration: 0.2)) { chrome?.isStageMode = false }
             restoreBrightness()
         }
     }

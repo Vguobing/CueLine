@@ -103,6 +103,10 @@ struct SettingsView: View {
                 }
 
             }
+            // 给底部固定栏让出空间（RootView 自绘底栏盖在内容下方 56pt）
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: RootChrome.bottomBarHeight)
+            }
             .navigationTitle("设置")
         }
     }

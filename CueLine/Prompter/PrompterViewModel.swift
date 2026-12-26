@@ -131,8 +131,8 @@ final class PrompterViewModel {
     private(set) var expandedPanelReserve: CGFloat = 0
     /// 「panelOpacity」浮窗浓度（V0.0.047 起默认 35%：旧默认 80% 叠在毛玻璃上近乎全黑；35% 才通透、文字仍清晰）
     var panelOpacity: CGFloat = 0.35
-    /// 「panelHeightLevel」提词器高度档位：0 小 / 1 中 / 2 大（默认大）
-    var panelHeightLevel: Int = 2
+    /// 「panelHeightLevel」提词器高度档位：0 小 / 1 中 / 2 大（V0.0.048 起默认中）
+    var panelHeightLevel: Int = 1
 
     // MARK: 提词台模式（全屏黑底大字，不改写用户保存的显示设置）
     private(set) var isStageMode = false

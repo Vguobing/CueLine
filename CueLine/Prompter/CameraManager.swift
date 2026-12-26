@@ -14,7 +14,13 @@ final class CameraManager: NSObject {
     let session = AVCaptureSession()
     private let movieOutput = AVCaptureMovieFileOutput()
     private let photoOutput = AVCapturePhotoOutput()
+    /// 会话启停串行队列（V0.0.048）：startRunning / stopRunning 都是阻塞调用，放后台串行队列执行，
+    /// 既不动主线程，也保证「停 → 再启」按调用顺序排队（快速切页不会互相抢跑）
+    private let sessionQueue = DispatchQueue(label: "com.cueline.camera.session", qos: .userInitiated)
     private var configured = false
+    private var configFailed = false
+    /// stopRunning 时正在录制：先 stopRecording 收尾保存，录制完成回调里再真正停会话
+    private var pendingStopAfterRecording = false
     private var audioInput: AVCaptureDeviceInput?
 
     private(set) var isRecording = false
@@ -26,9 +32,15 @@ final class CameraManager: NSObject {
     private var accumulatedPause: TimeInterval = 0
     var statusText: String = ""
 
+    /// 配置相机会话并开始预览（幂等）：
+    /// - 首次（权限通过后）：搭会话 + 启动；
+    /// - 已配置过（从文稿/设置页、全屏提词台、编辑页回来）：只补一次 startRunning 恢复预览（V0.0.048 卡顿修复）
     func configureAndStart() {
-        guard !configured else { return }
-        configured = true
+        if configured {
+            startRunningIfNeeded()
+            return
+        }
+        guard !configFailed else { return }
         // 音频会话先于相机会话配置并激活（.playAndRecord），
         // 之后语音识别与录制共享该会话，避免运行中重配导致录制中断/识别失效
         AudioSessionCoordinator.shared.claimCapture()
@@ -44,6 +56,7 @@ final class CameraManager: NSObject {
             session.commitConfiguration()
             // 与开头 claimCapture 配对释放：配置失败也不能把音频会话永久钉在激活态
             AudioSessionCoordinator.shared.releaseCapture()
+            configFailed = true
             statusText = "相机不可用"
             return
         }
@@ -59,12 +72,51 @@ final class CameraManager: NSObject {
         if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
         if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
         session.commitConfiguration()
-        nonisolated(unsafe) let s = session
-        Task.detached { s.startRunning() }
+        configured = true
+        startRunningIfNeeded()
         // 与开头 claimCapture 配对释放：这里只为相机会话启动前配好 .playAndRecord 类别，
         // 之后谁真正用麦克风谁再 claim（语音识别 start 时 claim / stop 时 release；
         // 录制 startRecording 时 claim / 录制结束回调里 release），避免引用计数泄漏把会话永久钉在激活态
         AudioSessionCoordinator.shared.releaseCapture()
+    }
+
+    /// 已配置过（权限通过、会话搭好）才恢复运行；未配置（权限被拒 / UI 测试模式）时什么都不做
+    func resumeIfConfigured() {
+        guard configured else { return }
+        startRunningIfNeeded()
+    }
+
+    /// 停掉相机会话（离开拍摄页 / 进全屏提词台 / 打开编辑页时调用，V0.0.048 卡顿修复）：
+    /// 后台串行队列 `session.stopRunning()`，把相机硬件与预览管线释放，避免离开拍摄页后空转拖慢其它页面。
+    /// 正在录制时不粗暴打断：先 stopRecording() 收尾保存，录制完成回调里再真正停会话。
+    func stopRunning() {
+        guard configured else { return }
+        if isRecording || movieOutput.isRecording {
+            pendingStopAfterRecording = true
+            stopRecording()
+            return
+        }
+        performStop()
+    }
+
+    /// 起点：`configureAndStart` 已配置时只补 startRunning；幂等（已在跑就不动）且非阻塞
+    private func startRunningIfNeeded() {
+        nonisolated(unsafe) let s = session
+        sessionQueue.async {
+            guard !s.isRunning else { return }
+            s.startRunning()
+            print("[CueLine] camera started")
+        }
+    }
+
+    /// 真正停会话（后台串行队列；与 startRunningIfNeeded 同一队列保证顺序）
+    private func performStop() {
+        nonisolated(unsafe) let s = session
+        sessionQueue.async {
+            guard s.isRunning else { return }
+            s.stopRunning()
+            print("[CueLine] camera stopped")
+        }
     }
 
     // MARK: 录制
@@ -146,6 +198,11 @@ extension CameraManager: AVCaptureFileOutputRecordingDelegate, AVCapturePhotoCap
         Task { @MainActor in
             // 录制结束后释放音频会话（把麦克风状态还给语音识别）
             AudioSessionCoordinator.shared.releaseCapture()
+            // 离开页面时正在录制：录制文件已收尾（下面照常存相册），这里再真正停会话
+            if pendingStopAfterRecording {
+                pendingStopAfterRecording = false
+                performStop()
+            }
             if let error {
                 print("[CueLine] 录制失败: \(error.localizedDescription)")
                 statusText = "录制失败：\(error.localizedDescription)"
