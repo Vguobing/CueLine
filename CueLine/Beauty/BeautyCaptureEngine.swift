@@ -10,20 +10,30 @@ struct UncheckedSendableBox<T>: @unchecked Sendable {
     let value: T
 }
 
-/// 美颜采集引擎（V0.0.049）：VideoDataOutput 的 delegate、滤镜调度、输出 buffer 池、预览入队、探针/丢帧统计。
+/// 美颜采集引擎（V0.0.049）：Video/AudioDataOutput 的 delegate、滤镜调度、输出 buffer 池、预览入队、
+/// AVAssetWriter 录制（暂停/继续 PTS 重排）、探针/丢帧统计。
 ///
 /// 数据流（docs/美颜V1-实现方案.md §2.1）：
-/// `AVCaptureVideoDataOutput`（BGRA 1080×1920 竖屏 90°、不镜像）→ captureQueue 串行回调 →
-/// 一次滤镜渲染到输出 `CVPixelBuffer`（IOSurface 池）→ 预览（`AVSampleBufferDisplayLayer`）直接显示同一块 outBuf。
+/// `AVCaptureVideoDataOutput`（BGRA 1080×1920 竖屏 90°、不镜像）+ `AVCaptureAudioDataOutput`（同一串行队列）→
+/// 一次滤镜渲染到输出 `CVPixelBuffer`（IOSurface 池）→ 三路共用同一份：
+/// 预览（`AVSampleBufferDisplayLayer` 直接显示 outBuf）· 录制（`AVAssetWriter` H.264 + AAC，同一 outBuf）· 拍照（最新帧）。
 ///
 /// 线程模型：
-/// - 所有 AVFoundation 回调、滤镜渲染、输出池、探针统计：只在 `captureQueue`（唯一串行队列）上；
+/// - 所有 AVFoundation 回调、滤镜渲染、输出池、录制状态机、探针统计：只在 `captureQueue`（唯一串行队列）上；
 /// - `settings`：`OSAllocatedUnfairLock<BeautySettings>`（MainActor 写、captureQueue 每帧读快照）；
-/// - 预览层：弱引用盒子 + 仅主线程访问（`DispatchQueue.main.async`）。
-final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+/// - 预览层：弱引用盒子 + 仅主线程访问（`DispatchQueue.main.async`）；
+/// - MainActor 回调：`onRecordingFinished(url, error)` / `onStatusText(String)`（只传 Sendable 值）。
+final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
+                                 AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     let captureQueue = DispatchQueue(label: "cueline.beauty.capture", qos: .userInitiated)
 
+    /// 录制结束回调（在 captureQueue 上调用 URL/Error；CameraManager 转 MainActor 收尾：验证日志 / RMS / 存相册）
+    var onRecordingFinished: (@Sendable (URL, Error?) -> Void)?
+    /// 状态提示回调（如「录制失败：没有画面」）
+    var onStatusText: (@Sendable (String) -> Void)?
+
     private let videoOutput = AVCaptureVideoDataOutput()
+    private let audioOutput = AVCaptureAudioDataOutput()
     private let renderer: BeautyRenderer?
     private let settingsLock = OSAllocatedUnfairLock(initialState: BeautySettings.default)
     private let previewLock = OSAllocatedUnfairLock<WeakLayerBox?>(initialState: nil)
@@ -60,9 +70,25 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
     private var probeWindow: [ProbeSample] = []
     private var captureDroppedFrames = 0
     private var writerDroppedFrames = 0
+    private var audioDroppedFrames = 0
     private var lateFrameGaps = 0
     private var poolFailures = 0
     private var didMetalSelfTest = false
+
+    // 录制状态机（全在 captureQueue）
+    private enum RecordingState { case idle, waiting, writing, finishing }
+    private var recState: RecordingState = .idle
+    private var writer: AVAssetWriter?
+    private var videoInput: AVAssetWriterInput?
+    private var audioInput: AVAssetWriterInput?
+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private var recordingURL: URL?
+    /// 首个入片视频帧的原始 PTS（成片时间 0 = 该帧）；暂停区间不计入
+    private var writeStartRawPTS: CMTime?
+    /// 暂停区间累计（host clock 域，音视频同一时钟）
+    private var pausedAccum: CMTime = .zero
+    private var pauseStartHost: CMTime?
+    private var recPaused = false
 
     override init() {
         renderer = BeautyRenderer()
@@ -75,7 +101,7 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
 
     // MARK: - 配置（MainActor 在 configureAndStart 里同步调用一次）
 
-    /// 挂接视频数据输出（BGRA）；在 session.beginConfiguration()…commitConfiguration() 内调用。
+    /// 挂接视频数据输出（BGRA）+ 音频数据输出；在 session.beginConfiguration()…commitConfiguration() 内调用。
     /// connection 在 startRunning 之前设好：videoRotationAngle = 90（竖屏正向物理旋转）、不镜像（成片与现录制一致）。
     func attach(to session: AVCaptureSession) -> Bool {
         guard session.canAddOutput(videoOutput) else { return false }
@@ -95,6 +121,11 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = false
             }
+        }
+        // 音频数据输出：不设 audioSettings（设备原生 LPCM sample buffer 直接交给 AVAssetWriterInput 转 AAC，AVCam 同款）
+        if session.canAddOutput(audioOutput) {
+            audioOutput.setSampleBufferDelegate(self, queue: captureQueue)
+            session.addOutput(audioOutput)
         }
         return true
     }
@@ -135,13 +166,16 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
         }
     }
 
-    // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate
+    // MARK: - AVCaptureVideoDataOutputSampleBufferDelegate / AVCaptureAudioDataOutputSampleBufferDelegate
 
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard output === videoOutput else { return }
-        processVideoFrame(sampleBuffer)
+        if output === videoOutput {
+            processVideoFrame(sampleBuffer)
+        } else if output === audioOutput {
+            processAudioFrame(sampleBuffer)
+        }
     }
 
     func captureOutput(_ output: AVCaptureOutput,
@@ -255,6 +289,11 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
         // 预览：同一块 outBuf → 主线程 enqueue 到 AVSampleBufferDisplayLayer
         if let sb = makePreviewSampleBuffer(from: outBuf, pts: rawPTS) {
             enqueuePreview(sb)
+        }
+
+        // 录制：同一块 outBuf（所见即所得）→ AVAssetWriter（PTS 重排：暂停区间丢弃）
+        if recState == .waiting || recState == .writing {
+            handleRecordingVideo(outBuf: outBuf, rawPTS: rawPTS)
         }
 
         // 探针：每 120 帧打一行
@@ -401,8 +440,240 @@ final class BeautyCaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
         }
         if lateFrameGaps > 0 { line += " 晚帧间隔=\(lateFrameGaps)" }
         if poolFailures > 0 { line += " 输出池失败=\(poolFailures)" }
+        if audioDroppedFrames > 0 { line += " 音频丢帧=\(audioDroppedFrames)" }
         print(line)
         probeWindow.removeAll(keepingCapacity: true)
         bypassByteCheckPending = true
+    }
+
+    // MARK: - 录制（MainActor 入口 → captureQueue 状态机）
+
+    /// 开始录制到 url（.mov）：进入 waiting，首个视频帧到达时建 writer 并开写（outPTS 从 0 起）
+    func startRecording(to url: URL) {
+        captureQueue.async { [weak self] in
+            guard let self, self.recState == .idle else { return }
+            self.recordingURL = url
+            self.writeStartRawPTS = nil
+            self.pausedAccum = .zero
+            self.pauseStartHost = nil
+            self.recPaused = false
+            self.writerDroppedFrames = 0
+            self.audioDroppedFrames = 0
+            self.captureDroppedFrames = 0
+            self.lateFrameGaps = 0
+            self.probeWindow.removeAll(keepingCapacity: true)
+            self.recState = .waiting
+        }
+    }
+
+    /// 暂停：录制中丢弃音视频帧，恢复后 PTS 整体前移（暂停区间不计入成片）
+    func pause() {
+        captureQueue.async { [weak self] in
+            guard let self, !self.recPaused else { return }
+            guard self.recState == .waiting || self.recState == .writing else { return }
+            self.recPaused = true
+            self.pauseStartHost = CMClockGetTime(CMClockGetHostTimeClock())
+        }
+    }
+
+    /// 继续：用 host clock 计算暂停时长并累计到 pausedAccum（音视频同一时钟域）
+    func resume() {
+        captureQueue.async { [weak self] in
+            guard let self, self.recPaused else { return }
+            self.recPaused = false
+            if let start = self.pauseStartHost {
+                let now = CMClockGetTime(CMClockGetHostTimeClock())
+                self.pausedAccum = CMTimeAdd(self.pausedAccum, CMTimeSubtract(now, start))
+            }
+            self.pauseStartHost = nil
+        }
+    }
+
+    /// 结束录制：markAsFinished + finishWriting → onRecordingFinished(url, error)（未录到帧则报「没有画面」）
+    func stop() {
+        captureQueue.async { [weak self] in
+            self?.finishRecordingOnQueue()
+        }
+    }
+
+    // MARK: - 录制（以下全在 captureQueue）
+
+    private func handleRecordingVideo(outBuf: CVPixelBuffer, rawPTS: CMTime) {
+        if recPaused { return } // 暂停区间：直接丢帧（不计入成片）
+        switch recState {
+        case .waiting:
+            let w = CVPixelBufferGetWidth(outBuf)
+            let h = CVPixelBufferGetHeight(outBuf)
+            guard beginWriterIfNeeded(width: w, height: h) else {
+                failRecording("录制失败：无法创建录制文件")
+                return
+            }
+            writeStartRawPTS = rawPTS
+            pausedAccum = .zero // 首帧之前的暂停区间不计入内容时间线
+            writer?.startSession(atSourceTime: .zero)
+            recState = .writing
+            appendVideoFrame(outBuf, rawPTS: rawPTS)
+        case .writing:
+            appendVideoFrame(outBuf, rawPTS: rawPTS)
+        default:
+            break
+        }
+    }
+
+    private func appendVideoFrame(_ outBuf: CVPixelBuffer, rawPTS: CMTime) {
+        guard let start = writeStartRawPTS else { return }
+        let outPTS = CMTimeSubtract(CMTimeSubtract(rawPTS, start), pausedAccum)
+        guard CMTimeCompare(outPTS, .zero) >= 0 else { return }
+        guard let videoInput, let adaptor, videoInput.isReadyForMoreMediaData else {
+            writerDroppedFrames += 1
+            return
+        }
+        if !adaptor.append(outBuf, withPresentationTime: outPTS) {
+            writerDroppedFrames += 1
+        }
+    }
+
+    private func processAudioFrame(_ sampleBuffer: CMSampleBuffer) {
+        guard recState == .writing, !recPaused, let start = writeStartRawPTS else { return }
+        let rawPTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let outPTS = CMTimeSubtract(CMTimeSubtract(rawPTS, start), pausedAccum)
+        guard CMTimeCompare(outPTS, .zero) >= 0 else { return }
+        // 重打时间戳：多采样 buffer 的 duration 需为单个采样时长（总时长 / 采样数）
+        let n = CMSampleBufferGetNumSamples(sampleBuffer)
+        let total = CMSampleBufferGetDuration(sampleBuffer)
+        var perSample = total
+        if n > 1, total.isValid, total.isNumeric {
+            perSample = CMTime(value: total.value / CMTimeValue(n), timescale: total.timescale)
+        }
+        var timing = CMSampleTimingInfo(duration: perSample, presentationTimeStamp: outPTS, decodeTimeStamp: .invalid)
+        var retimed: CMSampleBuffer?
+        let status = CMSampleBufferCreateCopyWithNewTiming(allocator: kCFAllocatorDefault,
+                                                           sampleBuffer: sampleBuffer,
+                                                           sampleTimingEntryCount: 1,
+                                                           sampleTimingArray: &timing,
+                                                           sampleBufferOut: &retimed)
+        guard status == noErr, let retimed else { return }
+        guard let audioInput, audioInput.isReadyForMoreMediaData else {
+            audioDroppedFrames += 1
+            return
+        }
+        if !audioInput.append(retimed) {
+            audioDroppedFrames += 1
+        }
+    }
+
+    private func beginWriterIfNeeded(width: Int, height: Int) -> Bool {
+        guard let url = recordingURL else { return false }
+        try? FileManager.default.removeItem(at: url)
+        guard let w = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return false }
+
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 8_000_000,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoExpectedSourceFrameRateKey: 30,
+                AVVideoMaxKeyFrameIntervalKey: 30,
+            ] as [String: Any],
+        ]
+        let vi = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        vi.expectsMediaDataInRealTime = true
+        let ad = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vi, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:] as CFDictionary,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+        ])
+
+        let audioSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 44100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64000,
+        ]
+        let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+        ai.expectsMediaDataInRealTime = true
+
+        guard w.canAdd(vi), w.canAdd(ai) else { return false }
+        w.add(vi)
+        w.add(ai)
+        guard w.startWriting() else { return false }
+        writer = w
+        videoInput = vi
+        audioInput = ai
+        adaptor = ad
+        return true
+    }
+
+    /// 结束：waiting（未录到帧）→ 删文件并报错；writing → finishWriting 完成后回调
+    private func finishRecordingOnQueue() {
+        switch recState {
+        case .idle, .finishing:
+            return
+        case .waiting:
+            let url = recordingURL
+            resetWriterState()
+            if let url { try? FileManager.default.removeItem(at: url) }
+            onStatusText?("录制失败：没有画面")
+            if let url {
+                onRecordingFinished?(url, NSError(domain: "CueLine", code: 1,
+                                                  userInfo: [NSLocalizedDescriptionKey: "没有画面"]))
+            }
+        case .writing:
+            recState = .finishing
+            recPaused = false
+            pauseStartHost = nil
+            guard let w = writer, let url = recordingURL else {
+                resetWriterState()
+                return
+            }
+            videoInput?.markAsFinished()
+            audioInput?.markAsFinished()
+            let wBox = UncheckedSendableBox(value: w)
+            w.finishWriting { [weak self] in
+                let status = wBox.value.status
+                let errorBox = wBox.value.error.map { UncheckedSendableBox(value: $0) }
+                guard let self else { return }
+                self.captureQueue.async {
+                    self.resetWriterState()
+                    if status == .completed {
+                        self.onRecordingFinished?(url, nil)
+                    } else {
+                        try? FileManager.default.removeItem(at: url)
+                        let err: Error = errorBox?.value ?? NSError(domain: "CueLine", code: 2,
+                            userInfo: [NSLocalizedDescriptionKey: "写入未完成（status=\(status.rawValue)）"])
+                        self.onStatusText?("录制失败：\(err.localizedDescription)")
+                        self.onRecordingFinished?(url, err)
+                    }
+                }
+            }
+        }
+    }
+
+    private func failRecording(_ message: String) {
+        let url = recordingURL
+        resetWriterState()
+        if let url { try? FileManager.default.removeItem(at: url) }
+        onStatusText?(message)
+        if let url {
+            onRecordingFinished?(url, NSError(domain: "CueLine", code: 3,
+                                              userInfo: [NSLocalizedDescriptionKey: message]))
+        }
+    }
+
+    private func resetWriterState() {
+        writer = nil
+        videoInput = nil
+        audioInput = nil
+        adaptor = nil
+        recordingURL = nil
+        writeStartRawPTS = nil
+        pausedAccum = .zero
+        pauseStartHost = nil
+        recPaused = false
+        recState = .idle
     }
 }
