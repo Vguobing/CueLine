@@ -8,8 +8,8 @@ import XCTest
 /// - 编辑页「▶ 开始提词」：先保存（含新建草稿）→ 关闭编辑页 → 回列表后切到拍摄页（杀 App 重开仍在）
 /// - 全链路：新建 → 保存 → 编辑改写标题保存 → 列表刷新 →（杀掉重开仍在=已落盘）→ ▶提词 → 删除当前稿 → 拍摄页回落选择列表
 ///
-/// 启动参数 `-uiTestMode`（DEBUG 专用）：跳过语音权限 / 音频后端（模拟器与真机都不弹权限框、不占麦克风），
-/// 不带 `-voiceTestAuto`（它会把启动页切到拍摄 Tab 并自动选验证稿），启动后稳定落在「文稿」Tab（默认 tab 0）。
+/// 启动参数 `-uiTestMode`（DEBUG 专用）：跳过语音权限 / 音频后端（模拟器与真机都不弹权限框、不占麦克风）。
+/// V0.0.049 起 App 默认启动在「拍摄」Tab（用户 D1 反馈），本套用例启动后先点底栏「文稿」再断言列表。
 final class LibraryUITests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -62,9 +62,16 @@ final class LibraryUITests: XCTestCase {
         return best ?? promptButtons().firstMatch
     }
 
+    /// V0.0.049：默认启动页是「拍摄」Tab —— 若文稿列表没直接出现，先点底栏「文稿」再等列表
     private func waitForLibrary() {
+        if !scriptRows().firstMatch.waitForExistence(timeout: 3) {
+            let scriptsTab = app.buttons["tabScripts"].firstMatch
+            if scriptsTab.waitForExistence(timeout: 20) {
+                scriptsTab.tap()
+            }
+        }
         let ok = scriptRows().firstMatch.waitForExistence(timeout: 25)
-        XCTAssertTrue(ok, "文稿列表未出现（启动后应落在文稿 Tab）")
+        XCTAssertTrue(ok, "文稿列表未出现（点底栏「文稿」后应切到文稿 Tab）")
     }
 
     private func attach(_ name: String) {
@@ -281,9 +288,10 @@ final class LibraryUITests: XCTestCase {
         attach("e_编辑保存后列表")
 
         // 4b) 杀掉 App 重开：编辑保存必须已落盘（显式 context.save 的回归）
+        // V0.0.049：重开默认落在「拍摄」Tab → waitForLibrary 会先点底栏「文稿」
         app.terminate()
         app.launch()
-        XCTAssertTrue(scriptRows().firstMatch.waitForExistence(timeout: 25), "重开后文稿列表未出现")
+        waitForLibrary()
         let editedAfterRelaunch = row(beginningWith: editedTitle)
         XCTAssertTrue(editedAfterRelaunch.waitForExistence(timeout: 8), "杀掉重开后编辑结果丢失（保存未落盘）")
 
@@ -349,10 +357,10 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(created.waitForExistence(timeout: 8), "「开始提词」保存的新稿不在文稿列表")
         waitForRowCount(before + 1, message: "「开始提词」应先把新建草稿保存（列表应多一行）")
 
-        // 杀 App 重开：新稿已落盘
+        // 杀 App 重开：新稿已落盘（V0.0.049：重开默认落在「拍摄」Tab → waitForLibrary 先点底栏「文稿」）
         app.terminate()
         app.launch()
-        XCTAssertTrue(scriptRows().firstMatch.waitForExistence(timeout: 25), "重开后文稿列表未出现")
+        waitForLibrary()
         let persisted = row(beginningWith: title)
         XCTAssertTrue(persisted.waitForExistence(timeout: 8), "「开始提词」保存的新稿杀掉重开后丢失（未落盘）")
 

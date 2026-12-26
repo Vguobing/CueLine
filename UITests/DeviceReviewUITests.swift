@@ -70,18 +70,21 @@ final class DeviceReviewUITests: XCTestCase {
         return best ?? query.firstMatch
     }
 
-    /// 审查 1：底部固定栏三项逐一切换截图（文稿 / 拍摄 / 设置）——自绘底栏、无系统浮动胶囊
+    /// 审查 1：底部固定栏三项逐一切换截图（拍摄 / 文稿 / 设置）——自绘底栏、无系统浮动胶囊
+    /// V0.0.049：打开 App 默认直接停在「拍摄」Tab（用户 D1 反馈：不要先落在文稿页）
     func testJ1_Tabs() {
-        attach("J1_启动默认页_文稿")
         let shootTab = app.buttons["tabShoot"].firstMatch
         let scriptsTab = app.buttons["tabScripts"].firstMatch
         let settingsTab = app.buttons["tabSettings"].firstMatch
         XCTAssertTrue(shootTab.waitForExistence(timeout: 10), "底部固定栏缺「拍摄」")
         XCTAssertTrue(scriptsTab.exists, "底部固定栏缺「文稿」")
         XCTAssertTrue(settingsTab.exists, "底部固定栏缺「设置」")
+        XCTAssertTrue(shootTab.isSelected, "打开 App 默认应停在「拍摄」Tab（不是文稿）")
+        XCTAssertFalse(scriptsTab.isSelected, "打开 App 默认不应停在「文稿」Tab")
+        attach("J1_启动默认页_拍摄")
+        print("[REVIEW] 启动默认页：tabShoot.isSelected=\(shootTab.isSelected) tabScripts.isSelected=\(scriptsTab.isSelected)")
         print("[REVIEW] 系统 tabBars 按钮数=\(app.tabBars.buttons.count)（自绘底栏后应为 0）")
-        shootTab.tap()
-        waitForReady()
+        openPrompter()
         sleep(2)
         attach("J1_拍摄页")
         settingsTab.tap()
@@ -90,10 +93,13 @@ final class DeviceReviewUITests: XCTestCase {
         scriptsTab.tap()
         sleep(2)
         attach("J1_文稿页")
+        XCTAssertTrue(app.buttons.matching(identifier: "scriptRow").firstMatch.waitForExistence(timeout: 8), "点底栏「文稿」后应见文稿列表")
     }
 
     /// 审查 2（V0.0.048 修正历史陈旧用例）：文稿页整行点按 = 编辑页；取消；行尾「▶ 提词」= 拍摄页；底栏「文稿」回列表
     func testJ2_LibraryToPrompter() {
+        // V0.0.049：默认启动在「拍摄」Tab → 先点底栏「文稿」进列表
+        openScripts()
         let row = app.buttons.matching(identifier: "scriptRow").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "文稿列表未出现")
         if !row.exists { return }
@@ -236,19 +242,20 @@ final class DeviceReviewUITests: XCTestCase {
     }
 
     /// 审查 0：按钮普查——三个页面全部可交互元素盘点（含底栏 / 工具栏 frame 核对）
+    /// V0.0.049：启动默认页 = 拍摄，故先普查拍摄页，再设置页、文稿页
     func testR0_ButtonCensus() {
-        attach("R0_启动页_文稿")
-        print("[REVIEW] === 文稿页按钮普查 ===")
-        for (i, b) in app.buttons.allElementsBoundByIndex.enumerated() {
-            print("[REVIEW] 文稿按钮[\(i)]: id=\(b.identifier) label=\(b.label) frame=\(b.frame)")
-        }
-        openPrompter()
-        sleep(3)
-        attach("R0_拍摄页")
-        print("[REVIEW] === 拍摄页按钮普查 ===")
+        let shootTab = app.buttons["tabShoot"].firstMatch
+        XCTAssertTrue(shootTab.waitForExistence(timeout: 10), "底部固定栏「拍摄」不存在")
+        XCTAssertTrue(shootTab.isSelected, "启动默认应停在「拍摄」Tab（不是文稿）")
+        sleep(2)
+        attach("R0_启动默认页_拍摄")
+        print("[REVIEW] === 拍摄页按钮普查（启动默认页） ===")
         for (i, b) in app.buttons.allElementsBoundByIndex.enumerated() {
             print("[REVIEW] 拍摄按钮[\(i)]: id=\(b.identifier) label=\(b.label) frame=\(b.frame)")
         }
+        openPrompter()
+        sleep(1)
+        attach("R0_拍摄页")
         print("[REVIEW] === 底栏 / 工具栏 frame ===")
         for id in ["tabShoot", "tabScripts", "tabSettings", "jumpUp", "menuBeauty", "recordButton", "menuLayout", "moreButton", "editScriptButton", "voiceToggle"] {
             let e = app.buttons[id].firstMatch
@@ -265,7 +272,13 @@ final class DeviceReviewUITests: XCTestCase {
             print("[REVIEW] 设置开关[\(i)]: label=\(sw.label) value=\(sw.value ?? "nil")")
         }
         openScripts()
+        _ = app.buttons.matching(identifier: "scriptRow").firstMatch.waitForExistence(timeout: 8)
         sleep(1)
+        attach("R0_文稿页")
+        print("[REVIEW] === 文稿页按钮普查 ===")
+        for (i, b) in app.buttons.allElementsBoundByIndex.enumerated() {
+            print("[REVIEW] 文稿按钮[\(i)]: id=\(b.identifier) label=\(b.label) frame=\(b.frame)")
+        }
     }
 
     /// 读画布 accessibilityLabel 完整内容（探针）

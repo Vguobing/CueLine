@@ -83,7 +83,8 @@ struct RootView: View {
     @Query private var allScripts: [ScriptItem]
     /// tag 约定（勿改）：0 = 文稿（LibraryView）· 1 = 拍摄（PrompterTabView）· 2 = 设置
     /// —— `statusBarHidden(tab == 1)`、VoiceTestHarness 的 `tab = 1`、`.cuelineSwitchToPrompter` 都依赖「1 = 拍摄」
-    @State private var tab = 0
+    /// 默认页 = 拍摄（V0.0.049，用户 D1 反馈：打开 App 直接进拍摄界面，不再先落在文稿页）
+    @State private var tab = 1
     @State private var chrome = RootChromeState()
 
     var body: some View {
