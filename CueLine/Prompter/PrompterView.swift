@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import CueCore
 import UIKit
 
 // MARK: - 共享配色 / 屏幕安全区 / 小控件（PrompterView 与 StageModeView 共用）
@@ -809,11 +810,16 @@ struct BottomControlBar: View {
 
     @State private var menu: BottomMenuKind = .closed
 
-    // 美颜面板数值（V0.0.048 只落面板与数值保存；滤镜接入相机在 V0.0.049）
+    // 美颜面板数值（V0.0.048 面板；V0.0.049 经 beautySettings 同步到相机引擎，实时生效）
     @AppStorage("beautyEnabled") private var beautyEnabled = true
     @AppStorage("beautySmooth") private var beautySmooth = 30
     @AppStorage("beautyBright") private var beautyBright = 15
     @AppStorage("beautyClear") private var beautyClear = 20
+
+    /// 美颜 4 键快照：任一项变化（面板点按 / 关总开关 / 重启后初值）→ 同步到相机引擎，下一帧即时生效（录制中同样生效）
+    private var beautySettings: BeautySettings {
+        BeautySettings(enabled: beautyEnabled, smooth: beautySmooth, bright: beautyBright, clear: beautyClear)
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -829,6 +835,8 @@ struct BottomControlBar: View {
         .onChange(of: countdownValue) { _, v in
             if v != nil { menu = .closed } // 倒计时开始即收起菜单
         }
+        .onAppear { camera.setBeauty(beautySettings) }
+        .onChange(of: beautySettings) { _, new in camera.setBeauty(new) }
         .onDisappear { vm.setExpandedPanelReserve(0) }
     }
 

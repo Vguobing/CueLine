@@ -1,6 +1,7 @@
 import AVFoundation
 import AudioToolbox
 import CoreMedia
+import CueCore
 import Photos
 import SwiftUI
 
@@ -14,6 +15,9 @@ final class CameraManager: NSObject {
     let session = AVCaptureSession()
     private let movieOutput = AVCaptureMovieFileOutput()
     private let photoOutput = AVCapturePhotoOutput()
+    /// 美颜采集引擎（V0.0.049）：VideoDataOutput → Core Image 滤镜链 → 预览（AVSampleBufferDisplayLayer）
+    /// 与录制 / 拍照共用同一滤镜链与同一输出帧（所见即所得）
+    private let engine = BeautyCaptureEngine()
     /// 会话启停串行队列（V0.0.048）：startRunning / stopRunning 都是阻塞调用，放后台串行队列执行，
     /// 既不动主线程，也保证「停 → 再启」按调用顺序排队（快速切页不会互相抢跑）
     private let sessionQueue = DispatchQueue(label: "com.cueline.camera.session", qos: .userInitiated)
@@ -47,7 +51,8 @@ final class CameraManager: NSObject {
         session.beginConfiguration()
         // 不让相机会话覆盖共享音频会话（对齐 Open Prompter：语音识别独占配置）
         session.automaticallyConfiguresApplicationAudioSession = false
-        session.sessionPreset = .high
+        // 美颜 V1：固定 1080p（1080×1920 竖屏，滤镜只跑一次三路共用）；不支持时退回 .high（输出尺寸按 buffer 实际尺寸读取）
+        session.sessionPreset = session.canSetSessionPreset(.hd1920x1080) ? .hd1920x1080 : .high
         if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
            let input = try? AVCaptureDeviceInput(device: device),
            session.canAddInput(input) {
@@ -71,6 +76,9 @@ final class CameraManager: NSObject {
         }
         if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
         if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+        if !engine.attach(to: session) {
+            print("[CueLine-VERIFY] 美颜管线挂载失败：无法添加视频数据输出")
+        }
         session.commitConfiguration()
         configured = true
         startRunningIfNeeded()
@@ -84,6 +92,18 @@ final class CameraManager: NSObject {
     func resumeIfConfigured() {
         guard configured else { return }
         startRunningIfNeeded()
+    }
+
+    // MARK: 美颜（V0.0.049）
+
+    /// 美颜参数（面板 4 个 @AppStorage 键）→ 引擎每帧读取的锁快照；下一帧即时生效（含录制中）
+    func setBeauty(_ settings: BeautySettings) {
+        engine.setSettings(settings)
+    }
+
+    /// 预览层挂接 / 摘除（BeautyPreviewView）
+    func attachPreview(_ layer: AVSampleBufferDisplayLayer?) {
+        engine.attachPreview(layer)
     }
 
     /// 停掉相机会话（离开拍摄页 / 进全屏提词台 / 打开编辑页时调用，V0.0.048 卡顿修复）：

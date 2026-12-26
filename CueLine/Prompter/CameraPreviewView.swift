@@ -3,6 +3,7 @@ import AVFoundation
 
 /// 前置摄像头预览（共享 CameraManager 的会话，录制/拍照走同一会话）。
 /// 权限被拒或设备占用时降级为黑底提示，绝不阻塞提词功能。
+/// V0.0.049：预览改用 BeautyPreviewView（AVSampleBufferDisplayLayer，显示美颜滤镜后的输出帧，与录制同一块 buffer）。
 struct CameraPreviewView: View {
     @State private var permissionGranted: Bool?
     private var manager = CameraManager.shared
@@ -11,7 +12,7 @@ struct CameraPreviewView: View {
         Group {
             switch permissionGranted {
             case true:
-                CameraLayerView(session: manager.session)
+                BeautyPreviewView()
             case false:
                 VStack(spacing: 8) {
                     Image(systemName: "video.slash").font(.title)
@@ -47,25 +48,4 @@ struct CameraPreviewView: View {
             permissionGranted = false
         }
     }
-}
-
-struct CameraLayerView: UIViewRepresentable {
-    let session: AVCaptureSession
-
-    final class PreviewUIView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-    }
-
-    func makeUIView(context: Context) -> PreviewUIView {
-        let view = PreviewUIView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
-        // 前置镜像：和照镜子一样自然
-        view.previewLayer.connection?.automaticallyAdjustsVideoMirroring = false
-        view.previewLayer.connection?.isVideoMirrored = true
-        return view
-    }
-
-    func updateUIView(_ uiView: PreviewUIView, context: Context) {}
 }
