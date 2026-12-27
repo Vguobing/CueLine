@@ -1,0 +1,186 @@
+import AVFoundation
+import Foundation
+import Speech
+
+/// 语音识别后端抽象：产出「累积转写文本」流 + 麦克风音量。
+/// 移植改编自 lelanddutcher/open-prompter（MIT License）的 SpeechBackend，
+/// 按 CueLine 引擎需要（累积串而非词列表）裁剪。
+@MainActor
+protocol SpeechBackend: AnyObject {
+    /// 启动识别。返回 false 表示启动失败（识别器不可用 / 麦克风 tap 启动失败）。
+    @discardableResult
+    func start(
+        locale: Locale,
+        contextualStrings: [String],
+        onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onFinal: @escaping @MainActor () -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) -> Bool
+
+    /// 音频链路（麦克风 tap）真正就绪后回调；失败则不会调用，由返回值 false / onError 上报
+    var onReady: (@MainActor () -> Void)? { get set }
+    func stop()
+}
+
+// MARK: - 麦克风音量工具
+
+enum MicLevel {
+    /// 计算单 buffer 峰值（0~1）
+    static func peak(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let ch = buffer.floatChannelData?[0] else { return 0 }
+        var peak: Float = 0
+        for i in 0..<Int(buffer.frameLength) {
+            let v = abs(ch[i])
+            if v > peak { peak = v }
+        }
+        return min(1, peak)
+    }
+}
+
+/// 音量上报节流状态：每次识别会话独立实例，避免全局静态状态串扰
+final class MicThrottleState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _lastSent: TimeInterval = 0
+    var lastSent: TimeInterval {
+        get { lock.lock(); defer { lock.unlock() }; return _lastSent }
+        set { lock.lock(); defer { lock.unlock() }; _lastSent = newValue }
+    }
+}
+
+// MARK: - SFSpeechRecognizer 端侧路径（唯一识别引擎：稳定累积转写）
+
+@MainActor
+final class SFSpeechBackend: SpeechBackend {
+    private var recognizer: SFSpeechRecognizer?
+    /// Apple 文档保证 append(_:) 线程安全；held nonisolated 让 tap 队列免主线程跳转
+    private nonisolated(unsafe) var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var audioEngine: AVAudioEngine?
+    var onReady: (@MainActor () -> Void)?
+
+    init() {}
+
+    @discardableResult
+    func start(
+        locale: Locale,
+        contextualStrings: [String],
+        onCumulative: @escaping @MainActor (String) -> Void,
+        onLevel: @escaping @MainActor (Float) -> Void,
+        onFinal: @escaping @MainActor () -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) -> Bool {
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
+            return false
+        }
+        self.recognizer = recognizer
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        // 仅端侧识别：隐私要求 + 无 60 秒服务端时长上限 + 可离线（PRD 0.3 第 4 条）
+        request.requiresOnDeviceRecognition = true
+        if !contextualStrings.isEmpty {
+            request.contextualStrings = contextualStrings // 稿件词表注入，提升专名识别率
+        }
+        self.request = request
+
+        task = recognizer.recognitionTask(with: request) { @Sendable result, error in
+            let snapshot: (text: String, isFinal: Bool)? = result.map {
+                ($0.bestTranscription.formattedString, $0.isFinal)
+            }
+            let reason = (error as NSError?).map { "\($0.domain) \($0.code): \($0.localizedDescription)" }
+            Task { @MainActor in
+                if let snap = snapshot { onCumulative(snap.text) }
+                if let reason {
+                    onError(reason)
+                } else if snapshot?.isFinal == true {
+                    onFinal()
+                }
+            }
+        }
+
+        guard startAudioTap(request: request, onLevel: onLevel) else {
+            print("[CueLine] SFSpeech 麦克风 tap 启动失败")
+            stop(); return false
+        }
+        print("[CueLine] SFSpeech 麦克风 tap 已就绪")
+        Task { @MainActor in onReady?() }
+        return true
+    }
+
+    private func startAudioTap(request: SFSpeechAudioBufferRecognitionRequest,
+                               onLevel: @escaping @MainActor (Float) -> Void) -> Bool {
+        AudioSessionCoordinator.shared.claimCapture()
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0 else { return false }
+        // @Sendable + nonisolated(unsafe)：音频回调跑在渲染队列（Apple 文档保证 append 线程安全）
+        nonisolated(unsafe) let tapRequest = request
+        let state = MicThrottleState()
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable buffer, _ in
+            tapRequest.append(buffer)
+            // 音量条节流：最多每 0.12s 上报一次
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - state.lastSent > 0.12 {
+                state.lastSent = now
+                let peak = MicLevel.peak(of: buffer)
+                Task { @MainActor in onLevel(peak) }
+            }
+        }
+        do { try engine.start() } catch {
+            print("[CueLine] SFSpeech AVAudioEngine.start 失败: \(error)")
+            input.removeTap(onBus: 0)
+            return false
+        }
+        audioEngine = engine
+        return true
+    }
+
+    func stop() {
+        request?.endAudio()
+        task?.cancel()
+        request = nil
+        task = nil
+        recognizer = nil
+        if let engine = audioEngine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            audioEngine = nil
+        }
+        AudioSessionCoordinator.shared.releaseCapture()
+    }
+}
+
+// MARK: - 音频会话协调
+
+@MainActor
+final class AudioSessionCoordinator {
+    static let shared = AudioSessionCoordinator()
+    private var claimCount = 0
+
+    func claimCapture() {
+        claimCount += 1
+        guard claimCount == 1 else { return }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            // 对齐 Open Prompter（MIT）已验证配置：videoRecording 模式保留 iOS 语音增强/AGC，
+            // .measurement 会关掉所有语音处理导致 SFSpeechRecognizer 收不到可识别的声音。
+            try session.setCategory(
+                .playAndRecord,
+                mode: .videoRecording,
+                options: [.allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker]
+            )
+            try session.setActive(true)
+        } catch {
+            // 启动失败由引擎 start 的错误路径兜底上报
+        }
+    }
+
+    func releaseCapture() {
+        claimCount = max(0, claimCount - 1)
+        if claimCount == 0 {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}

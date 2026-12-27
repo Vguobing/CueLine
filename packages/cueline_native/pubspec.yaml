@@ -1,0 +1,26 @@
+name: cueline_native
+description: CueLine 原生媒体插件（M4）：iOS 复用参照版 Swift 相机/美颜/录制/拍照/SFSpeech 语音识别；Android CameraX + GLES 美颜 + SpeechRecognizer。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: CueLineNativePlugin
+      android:
+        package: com.cueline.cueline_native
+        pluginClass: CueLineNativePlugin

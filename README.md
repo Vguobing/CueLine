@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 平台重构进行中：M0 评估 ✅ → M1 工具链 + Flutter 空壳 `apps/mobile` ✅ → M2 Dart 引擎 `packages/cue_engine` ✅（81 条测试全过 + Swift↔Dart 对拍一致）→ **M3 Flutter 界面复刻 ✅**（文稿/编辑/拍摄提词画布 + 五键工具栏 + 排版·美颜·外观·速度面板/全屏提词台/设置；相机与语音为接口占位；`flutter test` 76/76、`flutter analyze` 0 问题；iOS + Android 模拟器跑图对照 V0.0.049 一致；见 `docs/平台路线评估.md`、`docs/M3-Flutter界面复刻截图/`）→ **下一步 M4 原生插件**（相机 / 美颜 / 语音 / 录制拍照）→ M5 验收切换 → 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md` v8）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 平台重构进行中：M0 评估 ✅ → M1 工具链 + Flutter 空壳 `apps/mobile` ✅ → M2 Dart 引擎 `packages/cue_engine` ✅（81 条测试全过 + Swift↔Dart 对拍一致）→ **M3 Flutter 界面复刻 ✅**（文稿/编辑/拍摄提词画布 + 五键工具栏 + 排版·美颜·外观·速度面板/全屏提词台/设置；相机与语音为接口占位；`flutter test` 76/76、`flutter analyze` 0 问题；iOS + Android 模拟器跑图对照 V0.0.049 一致；见 `docs/平台路线评估.md`、`docs/M3-Flutter界面复刻截图/`）→ **M4 原生插件 🔶 代码完成（待真机验收）**（`packages/cueline_native`：iOS 复用参照版 Swift 封插件；Android CameraX + GLES 美颜 + 系统 SpeechRecognizer；Dart 接线预览/录制/拍照/语音/提词台亮度；`flutter test` 86/86、`flutter analyze` 0；iOS 模拟器 + Android AVD 实测通过，截图 `docs/M4-原生插件截图/`；真机待验）→ M5 验收切换 → 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md` v9）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -16,6 +16,7 @@
 | [`docs/稿件库重做.md`](docs/稿件库重做.md) | 稿件库交互重做：真机复现的问题、改法、测试（V0.0.047） |
 | [`docs/美颜方案.md`](docs/美颜方案.md) | 美颜 V1 决策（V0.0.049 已上线）：只做磨皮/美白/清晰、默认值、界面（入口=工具栏第 2 键 美颜）、技术路线、验收 |
 | [`docs/M3-Flutter界面复刻截图/`](docs/M3-Flutter界面复刻截图/) | M3 Flutter 界面复刻实拍：iOS 模拟器 10 场景（拍摄/美颜/排版/更多六格/外观/速度/全屏提词台/文稿/编辑/设置）+ Android 模拟器 2 场景，对照 V0.0.049 真机截图 |
+| [`docs/M4-原生插件截图/`](docs/M4-原生插件截图/) | M4 原生插件实拍：iOS 模拟器（语音就绪 toast / 权限被拒提示）+ Android AVD（预览+美颜、录制中、暂停计时冻结、美颜面板/关闭/磨皮100、全屏提词台、退出恢复预览、拍照成品） |
 | [`docs/平台路线评估.md`](docs/平台路线评估.md) | 平台路线评估（2026-12-27 拍板）：Flutter 跨平台 + Dart 移植 CueCore + 原生媒体插件；CueCore 可共享/原生重写清单、迁移计划 M0–M5、风险、鸿蒙预留 |
 | [`docs/调研-OpenFilm.md`](docs/调研-OpenFilm.md) | OpenFilm 调研（2026-12-27）：美颜怎么实现（关键点掩膜 + 双边磨皮 + 高低频分离）与自动剪辑可借鉴资料（film.html 时间线 / WebVTT 词级时间 / 填充词词表） |
 | [`docs/美颜V1-实现方案.md`](docs/美颜V1-实现方案.md) | 美颜 V1 滤镜实现方案预研 + 落地结果（V0.0.049 已落地）：滤镜链公式 / 相机管线改造 / Metal 融合内核真机 3.29ms/帧 / J12–J17 验收 / 四步实现顺序 |
@@ -35,7 +36,8 @@ CueCore/            平台无关引擎包（纯 Swift）
   Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements · BeautyTuning
   Tests/            81 项单元测试
 packages/cue_engine/ 纯 Dart 核心引擎（M2：CueCore 的 Dart 移植，8 模块 + 拼音/繁转简生成表；81 项 Dart 测试 = 68 条纯逻辑移植 + 13 条 Swift↔Dart 对拍；说明见包内 README.md）
-apps/mobile/        Flutter 跨平台 App（M3 界面复刻完成：lib/{app,models,data,library,prompter,settings}，接 cue_engine；相机/语音/录制由 SpeechDriver / RecordingFacade 接口占位，M4 接原生插件）
+apps/mobile/        Flutter 跨平台 App（M3 界面复刻 + M4 原生接线：lib/{app,models,data,library,prompter,settings}，接 cue_engine 与 cueline_native；无原生插件时回退 M3 占位）
+packages/cueline_native/ 原生媒体插件（M4：iOS SPM 复用参照版 Swift；Android CameraX + 自写 GLES 美颜 + 系统 SpeechRecognizer；Dart 通道客户端 + 相机预览平台视图）
 CueLine/            iOS 原生 App（SwiftUI，iOS 17+；V0.0.049 参照版，重构期冻结新功能）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Beauty/           美颜滤镜（BeautyCaptureEngine / BeautyMetalKernel / BeautyFilter / BeautyPreviewView）

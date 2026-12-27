@@ -38,6 +38,7 @@ class _FakeDriver implements SpeechDriver {
   int stopCalls = 0;
   void Function(String)? _onCumulative;
   void Function(double)? _onLevel;
+  void Function()? _onReady;
   void Function(String)? _onError;
   void Function()? _onFinal;
 
@@ -52,6 +53,7 @@ class _FakeDriver implements SpeechDriver {
     startCalls++;
     _onCumulative = onCumulative;
     _onLevel = onLevel;
+    _onReady = onReady;
     _onError = onError;
     _onFinal = onFinal;
     return startResult;
@@ -60,6 +62,7 @@ class _FakeDriver implements SpeechDriver {
   @override
   void stop() => stopCalls++;
 
+  void emitReady() => _onReady!();
   void emitCumulative(String t) => _onCumulative!(t);
   void emitLevel(double v) => _onLevel!(v);
   void emitError(String m) => _onError!(m);
@@ -440,7 +443,7 @@ void main() {
       final vm = PrompterViewModel(
         script: ScriptItem(title: 't', content: '大家好，欢迎来到今天的节目。'),
         settings: store,
-        speechFactory: () {
+        speechFactory: ({List<String> contextualStrings = const []}) {
           final d = _FakeDriver();
           drivers.add(d);
           return d;
@@ -454,6 +457,14 @@ void main() {
         vm.startVoice();
         expect(drivers.length, 1);
         expect(drivers[0].startCalls, 1);
+        // M4：原生语音异步就绪——start 受理后先是准备态，onReady 到达才开启
+        expect(vm.isVoicePreparing, true);
+        expect(vm.isRunning, false);
+        expect(vm.isEngineActive, false);
+        expect(vm.statusMessage, '正在准备语音识别…');
+        expect(vm.toast, '');
+        drivers[0].emitReady();
+        expect(vm.isVoicePreparing, false);
         expect(vm.isRunning, true);
         expect(vm.isEngineActive, true);
         expect(vm.toast, '语音跟踪已开启');
@@ -474,6 +485,8 @@ void main() {
         expect(vm.scrollOffset, offsetBefore);
         async.elapse(const Duration(milliseconds: 1600));
         expect(drivers.length, 2);
+        expect(vm.isRunning, false, reason: '重连驱动未就绪前仍为准备态');
+        drivers[1].emitReady();
         expect(vm.isRunning, true);
         expect(vm.engine.cursor, 3);
 
@@ -483,6 +496,7 @@ void main() {
         expect(vm.engine.cursor, 3);
         async.elapse(const Duration(milliseconds: 400));
         expect(drivers.length, 3);
+        drivers[2].emitReady();
         expect(vm.isRunning, true);
 
         // 用户手动关闭：停止且不再自动重连
@@ -493,6 +507,132 @@ void main() {
         expect(drivers.length, 3);
         expect(vm.isRunning, false);
       });
+    });
+
+    test('连续启动失败 4 次后停止自动重试；手动再点语音开关可重新尝试', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SettingsStore(prefs);
+      final drivers = <_FakeDriver>[];
+      final vm = PrompterViewModel(
+        script: ScriptItem(title: 't', content: '大家好，欢迎来到今天的节目。'),
+        settings: store,
+        speechFactory: ({List<String> contextualStrings = const []}) {
+          final d = _FakeDriver()..startResult = false;
+          drivers.add(d);
+          return d;
+        },
+      );
+      vm.updateLayout(kScreen, kSafeTop);
+      addTearDown(vm.dispose);
+
+      fakeAsync((async) {
+        vm.startVoice();
+        expect(drivers.length, 1);
+        expect(vm.statusMessage, contains('正在自动恢复'));
+        async.elapse(const Duration(milliseconds: 1600)); // 第 2 次
+        async.elapse(const Duration(milliseconds: 1600)); // 第 3 次
+        expect(drivers.length, 3);
+        async.elapse(const Duration(milliseconds: 1600)); // 第 4 次 → 达到上限
+        expect(drivers.length, 4);
+        expect(vm.isVoicePreparing, false);
+        expect(vm.isRunning, false);
+        expect(vm.statusMessage, '语音识别无法启动：请检查麦克风权限与系统语音识别是否可用');
+        async.elapse(const Duration(seconds: 5));
+        expect(drivers.length, 4, reason: '达到上限后不再自动重连');
+        // 用户手动重开：计数清零重新尝试
+        vm.startVoice();
+        expect(drivers.length, 5);
+      });
+    });
+
+    test('就绪后没产出文字就出错（如系统识别器缺语言包）：同样计入启动失败，4 次后停止重试', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SettingsStore(prefs);
+      final drivers = <_FakeDriver>[];
+      final vm = PrompterViewModel(
+        script: ScriptItem(title: 't', content: '大家好，欢迎来到今天的节目。'),
+        settings: store,
+        speechFactory: ({List<String> contextualStrings = const []}) {
+          final d = _FakeDriver();
+          drivers.add(d);
+          return d;
+        },
+      );
+      vm.updateLayout(kScreen, kSafeTop);
+      addTearDown(vm.dispose);
+
+      fakeAsync((async) {
+        vm.startVoice();
+        for (var attempt = 1; attempt <= 4; attempt++) {
+          expect(drivers.length, attempt);
+          drivers.last.emitReady();
+          expect(vm.isRunning, true);
+          drivers.last.emitError('Android SpeechRecognizer 错误码 12');
+          expect(vm.isRunning, false);
+          if (attempt < 4) {
+            expect(vm.statusMessage, contains('正在自动恢复'));
+            async.elapse(const Duration(milliseconds: 1600));
+          }
+        }
+        expect(vm.isVoicePreparing, false);
+        expect(vm.statusMessage, '语音识别无法启动：请检查麦克风权限与系统语音识别是否可用');
+        async.elapse(const Duration(seconds: 5));
+        expect(drivers.length, 4, reason: '就绪后立刻出错也不得无限重连');
+      });
+    });
+
+    test('权限被拒（permission-denied）：提示去系统设置，停止自动重连', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SettingsStore(prefs);
+      final drivers = <_FakeDriver>[];
+      final vm = PrompterViewModel(
+        script: ScriptItem(title: 't', content: '大家好，欢迎来到今天的节目。'),
+        settings: store,
+        speechFactory: ({List<String> contextualStrings = const []}) {
+          final d = _FakeDriver();
+          drivers.add(d);
+          return d;
+        },
+      );
+      vm.updateLayout(kScreen, kSafeTop);
+      addTearDown(vm.dispose);
+
+      fakeAsync((async) {
+        vm.startVoice();
+        drivers.last.emitError('permission-denied');
+        expect(vm.permissionDenied, true);
+        expect(vm.statusMessage, '麦克风或语音识别权限被拒绝');
+        expect(vm.isRunning, false);
+        expect(vm.isVoicePreparing, false);
+        async.elapse(const Duration(seconds: 3));
+        expect(drivers.length, 1, reason: '权限被拒后不自动重连');
+      });
+    });
+
+    test('稿件词表：稀有词按显示长度降序前 60 传给驱动（contextualStrings）', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SettingsStore(prefs);
+      final captured = <List<String>>[];
+      final vm = PrompterViewModel(
+        script: ScriptItem(title: 't', content: '你好 hello 世界 hello CueLine'),
+        settings: store,
+        speechFactory: ({List<String> contextualStrings = const []}) {
+          captured.add(contextualStrings);
+          return _FakeDriver();
+        },
+      );
+      vm.updateLayout(kScreen, kSafeTop);
+      addTearDown(vm.dispose);
+      vm.startVoice();
+      expect(captured.length, 1);
+      // hello 出现 2 次（≤2 仍入选）；按显示长度降序：cueline(7，原文小写) 先于 hello(5)，其余单字
+      expect(captured[0].first, 'cueline');
+      expect(captured[0], contains('hello'));
+      expect(captured[0].length, lessThanOrEqualTo(60));
     });
   });
 

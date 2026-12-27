@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
+import 'package:cueline_native/cueline_native.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/chrome_state.dart';
@@ -11,13 +12,16 @@ import '../data/script_repository.dart';
 import '../library/script_editor_page.dart';
 import '../models/script_item.dart';
 import 'bottom_control_bar.dart';
+import 'native_bridge.dart';
+import 'native_recording_facade.dart';
 import 'prompter_canvas.dart';
 import 'prompter_view_model.dart';
 import 'prompter_widgets.dart';
 import 'recording_facade.dart';
 import 'stage_mode_page.dart';
 
-/// 提词播放页（拍摄页，对应 iOS `PrompterView`；M3 无相机：相机预览位置为纯黑占位，M4 接原生插件）。
+/// 提词播放页（拍摄页，对应 iOS `PrompterView`；M4 接 `cueline_native` 原生相机 / 语音插件：
+/// 预览为原生平台视图，无插件时回退黑色占位）。
 /// 全屏 + 顶部自绘状态行 + 提词浮窗（左下角绿色写文稿键 + 右下角声波钮）+
 /// 底栏上方的五键工具栏（复位 / 美颜 / 录制 / 排版 / 更多）+ 全屏提词台。
 class PrompterPage extends StatefulWidget {
@@ -42,7 +46,7 @@ class PrompterPage extends StatefulWidget {
 
 class _PrompterPageState extends State<PrompterPage> {
   late final PrompterViewModel _vm;
-  final RecordingFacade _camera = PlaceholderRecordingFacade();
+  late final RecordingFacade _camera;
 
   Timer? _countdownTimer;
   int? _countdownValue;
@@ -58,14 +62,24 @@ class _PrompterPageState extends State<PrompterPage> {
 
   double _panelDragDy = 0;
 
+  (bool, int, int, int)? _lastBeauty;
+
   @override
   void initState() {
     super.initState();
-    _vm = PrompterViewModel(script: widget.item, settings: widget.settings);
+    _camera = NativeBridge.createRecordingFacade();
+    widget.settings.addListener(_syncBeauty);
+    _syncBeauty();
+    _vm = PrompterViewModel(
+      script: widget.item,
+      settings: widget.settings,
+      speechFactory: NativeBridge.speechFactory,
+    );
     _loadedContent = widget.item.content;
     if (widget.isActive) {
-      // 进入拍摄页：启动帧驱动；有语音插件时自动开启跟读（M3 无插件 → 等 M4）
+      // 进入拍摄页：启动帧驱动；有语音插件时自动开启跟读（无插件回退 M3 占位提示）
       _vm.startTicking();
+      _activateCamera();
       if (_vm.hasSpeechDriver) _vm.startVoice();
     }
     if (DebugScenario.isOn('stage')) {
@@ -93,6 +107,7 @@ class _PrompterPageState extends State<PrompterPage> {
       _vm.reloadScript();
     }
     _vm.startTicking();
+    _activateCamera();
     if (_skipAutoVoiceOnReturn) {
       _skipAutoVoiceOnReturn = false;
     } else if (_vm.hasSpeechDriver) {
@@ -104,7 +119,41 @@ class _PrompterPageState extends State<PrompterPage> {
     _cancelCountdown();
     _vm.stopTicking();
     _vm.stopVoice();
+    _stopCamera();
     widget.chrome.setStageMode(false);
+  }
+
+  // MARK: - 相机生命周期（对应参照版 PrompterView 的 stopRunning / resumeIfConfigured 时机）
+
+  void _activateCamera() {
+    final c = _camera;
+    if (c is NativeRecordingFacade) c.activate();
+  }
+
+  void _stopCamera() {
+    final c = _camera;
+    if (c is NativeRecordingFacade) c.stop();
+  }
+
+  void _resumeCamera() {
+    final c = _camera;
+    if (c is NativeRecordingFacade) c.resume();
+  }
+
+  /// 美颜参数同步：面板 / 设置页改了美颜项 → 推给原生滤镜（只在确实变化时发送）
+  void _syncBeauty() {
+    final c = _camera;
+    if (c is! NativeRecordingFacade) return;
+    final s = widget.settings;
+    final key = (s.beautyEnabled, s.beautySmooth, s.beautyBright, s.beautyClear);
+    if (key == _lastBeauty) return;
+    _lastBeauty = key;
+    c.setBeauty(
+      enabled: s.beautyEnabled,
+      smooth: s.beautySmooth,
+      bright: s.beautyBright,
+      clear: s.beautyClear,
+    );
   }
 
   @override
@@ -113,6 +162,7 @@ class _PrompterPageState extends State<PrompterPage> {
     _vm.stopTicking();
     _vm.stopVoice();
     _vm.dispose();
+    widget.settings.removeListener(_syncBeauty);
     _camera.dispose();
     super.dispose();
   }
@@ -139,6 +189,7 @@ class _PrompterPageState extends State<PrompterPage> {
 
   void _enterStage() {
     _skipAutoVoiceOnReturn = true;
+    _stopCamera(); // 进提词台停相机预览（与参照版一致）
     _vm.setStageMode(true);
     setState(() => _isStageMode = true);
     widget.chrome.setStageMode(true);
@@ -148,6 +199,7 @@ class _PrompterPageState extends State<PrompterPage> {
     _vm.setStageMode(false);
     setState(() => _isStageMode = false);
     widget.chrome.setStageMode(false);
+    _resumeCamera();
   }
 
   /// 点方框左下角「写文稿」：先停跟读与帧驱动；编辑页关闭后恢复，稿件有改动则重建索引
@@ -156,6 +208,7 @@ class _PrompterPageState extends State<PrompterPage> {
     _resumeVoiceAfterEditor = _vm.isRunning || _vm.isVoicePreparing;
     _vm.stopVoice();
     _vm.stopTicking();
+    _stopCamera();
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -172,6 +225,7 @@ class _PrompterPageState extends State<PrompterPage> {
       _vm.reloadScript();
     }
     _vm.startTicking();
+    _resumeCamera();
     if (_resumeVoiceAfterEditor) {
       _resumeVoiceAfterEditor = false;
       if (_vm.hasSpeechDriver) _vm.startVoice();
@@ -327,8 +381,16 @@ class _PrompterPageState extends State<PrompterPage> {
   Widget _teleprompterArea(PrompterViewModel vm) {
     Widget layer = Stack(
       children: [
-        // 相机预览占位（M4：原生相机插件预览替换此处）
-        const Positioned.fill(child: ColoredBox(color: Colors.black)),
+        // 相机预览：原生插件可用 → 平台视图（前置镜像在原生显示层完成）；否则黑色占位
+        Positioned.fill(
+          child: NativeBridge.cameraAvailable
+              ? const CueLineCameraPreview()
+              : const ColoredBox(color: Colors.black),
+        ),
+        // 画面压暗 0.22（与参照版 Color.black.opacity(0.22) 一致，提词文字更清晰）
+        const Positioned.fill(
+          child: IgnorePointer(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.22))),
+        ),
         Positioned(
           left: vm.panelLeadingPadding,
           top: vm.panelTopPadding,

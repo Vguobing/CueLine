@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-/// 相机 / 录制门面接口（M3 只定义；M4 由 `cueline_media` 原生插件实现：
-/// iOS 相机预览 + 录制暂停继续 + 拍照 + 美颜滤镜；Android CameraX + MediaCodec）。
+/// 相机 / 录制门面接口（M4 由 `cueline_native` 原生插件实现：
+/// iOS 复用参照版 Swift 相机预览 + 录制暂停继续 + 拍照 + 美颜滤镜；Android CameraX + MediaCodec）。
+/// 生命周期（activate / stop / resume）在实现类上提供，页面层用 `is NativeRecordingFacade` 判断。
 abstract class RecordingFacade extends ChangeNotifier {
   bool get isAvailable;
   bool get isRecording;

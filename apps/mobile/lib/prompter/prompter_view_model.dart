@@ -100,6 +100,17 @@ class PrompterViewModel extends ChangeNotifier {
   bool _isStartingVoice = false;
   bool _disposed = false;
 
+  /// 连续启动失败达到上限就停止自动重试（对应 iOS `maxSFStartFailures`）
+  static const int maxStartFailures = 4;
+  int _startFailureCount = 0;
+
+  /// 语音会话代号：每次启动 / 停止递增，迟到的旧驱动回调按代号丢弃
+  int _voiceGeneration = 0;
+  Timer? _reconnectTimer;
+
+  /// 本次识别会话是否真的产出过文字：没产出文字就出错（含「就绪后立刻出错」）计为启动失败
+  bool _sessionProducedText = false;
+
   /// 滚动偏移镜像（诊断 / 测试探针用；画布通过回调读）
   double scrollOffset = 0;
 
@@ -649,19 +660,21 @@ class PrompterViewModel extends ChangeNotifier {
     }
   }
 
-  // MARK: - 语音跟读控制（M3：驱动接口注入；无驱动时给出提示，M4 接原生语音插件）
+  // MARK: - 语音跟读控制（M4：原生语音插件经 SpeechDriver 注入；无驱动时给出提示）
 
   void startVoice() {
     if (isEngineActive || _isStartingVoice) return;
     final factory = speechFactory;
     if (factory == null) {
-      // M3 占位：语音识别在 M4 由原生插件提供
+      // 无原生语音插件（M3 测试 / 不支持的平台）
       statusMessage = '语音识别将在 M4 接入（原生插件）';
       _notify();
       return;
     }
     _userWantsVoice = true;
     _isStartingVoice = true;
+    _startFailureCount = 0; // 用户手动开启：连续启动失败计数重新计
+    permissionDenied = false;
     statusMessage = '';
     _startBackend();
   }
@@ -669,46 +682,65 @@ class PrompterViewModel extends ChangeNotifier {
   void _startBackend() {
     final factory = speechFactory;
     if (factory == null) return;
+    final gen = ++_voiceGeneration;
     isVoicePreparing = true;
     isEngineActive = false;
     isRunning = false;
     statusMessage = '正在准备语音识别…';
     _notify();
-    final driver = factory();
+    final driver = factory(contextualStrings: _biasVocabulary());
     _driver = driver;
+    _sessionProducedText = false;
     final started = driver.start(
-      onCumulative: handleCumulative,
+      onCumulative: (text) {
+        if (gen == _voiceGeneration) handleCumulative(text);
+      },
       onLevel: (peak) {
+        if (gen != _voiceGeneration) return;
+        // 增益 ×4 + 平滑：正常说话时音量条明显跳动
         micLevel = math.max(math.min(1.0, peak * 4), micLevel * 0.9);
         _notify();
       },
       onReady: () {
-        _isStartingVoice = false;
-        isVoicePreparing = false;
-        isEngineActive = true;
-        isRunning = true;
-        statusMessage = '';
-        _ensureTicking();
-        showToast('语音跟踪已开启');
+        if (gen == _voiceGeneration) _handleReady();
       },
-      onError: _handleError,
-      onFinal: _handleFinalRestart,
+      onError: (msg) {
+        if (gen == _voiceGeneration) _handleError(msg);
+      },
+      onFinal: () {
+        if (gen == _voiceGeneration) _handleFinalRestart();
+      },
     );
     _isStartingVoice = false;
-    if (started) {
-      isVoicePreparing = false;
-      isEngineActive = true;
-      isRunning = true;
-      _ensureTicking();
-      showToast('语音跟踪已开启');
-    } else {
+    if (!started) {
       _handleError('语音识别无法启动（请检查麦克风权限与系统语言支持）');
     }
+    // started == true：启动流程已受理，就绪与否由 onReady / onError 落定（原生插件异步就绪）
+  }
+
+  /// 后端就绪（onReady）：准备态 → 跟读运行态。
+  /// 注意：连续启动失败计数不在这里清零——Android 系统识别器会先回调「就绪」再立刻报
+  /// 语言包缺失等错误，若就绪即清零会无限重连；只有真正产出文字（handleCumulative）才清零。
+  void _handleReady() {
+    if (_disposed || !_userWantsVoice) return;
+    _isStartingVoice = false;
+    permissionDenied = false;
+    isVoicePreparing = false;
+    isEngineActive = true;
+    isRunning = true;
+    statusMessage = '';
+    _ensureTicking();
+    showToast('语音跟踪已开启');
   }
 
   void stopVoice() {
     _userWantsVoice = false;
     _isStartingVoice = false;
+    _voiceGeneration++; // 作废仍在等待的异步启动 / 旧驱动的迟到回调
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _startFailureCount = 0;
+    _sessionProducedText = false;
     _driver?.stop();
     _driver = null;
     isVoicePreparing = false;
@@ -725,26 +757,57 @@ class PrompterViewModel extends ChangeNotifier {
   /// 识别出错：自动重连（只重置识别会话侧状态；游标与画布位置保留）
   void _handleError(String msg) {
     if (!_userWantsVoice) return;
+    if (msg == 'permission-denied') {
+      // 权限被拒：停手，等用户去系统设置开启后手动重开
+      permissionDenied = true;
+      _userWantsVoice = false;
+      _voiceGeneration++;
+      _driver?.stop();
+      _driver = null;
+      isVoicePreparing = false;
+      isEngineActive = false;
+      isRunning = false;
+      statusMessage = '麦克风或语音识别权限被拒绝';
+      _notify();
+      return;
+    }
     statusMessage = msg.contains('1110')
         ? '识别引擎短暂未收到声音，正在自动恢复…'
         : '语音识别中断，正在自动恢复…';
+    _voiceGeneration++;
     _driver?.stop();
     _driver = null;
     isEngineActive = false;
     isRunning = false;
     _lastCumulative = '';
     _physics.stop();
+    if (!_sessionProducedText) {
+      // 本会话还没产出任何文字就失败（未就绪失败 / 就绪后立刻出错）：计为一次启动失败；
+      // 连续达到上限就停止自动重试（否则 handleError 每 1.5 秒重连会无限循环；
+      // 用户手动再点语音开关仍可重试）
+      _startFailureCount += 1;
+      if (_startFailureCount >= maxStartFailures) {
+        _startFailureCount = 0;
+        _userWantsVoice = false;
+        isVoicePreparing = false;
+        statusMessage = '语音识别无法启动：请检查麦克风权限与系统语音识别是否可用';
+        _notify();
+        return;
+      }
+    }
     _notify();
-    Timer(const Duration(milliseconds: 1500), () {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(milliseconds: 1500), () {
       if (_disposed) return;
       if (!_userWantsVoice || isEngineActive) return;
       _startBackend();
     });
   }
 
-  /// 识别自然结束：重建识别会话（只重置识别侧状态）
+  /// 识别自然结束（时长上限 / 长静音）：重建识别会话（只重置识别侧状态）
   void _handleFinalRestart() {
     if (!_userWantsVoice) return;
+    _voiceGeneration++;
     _driver?.stop();
     _driver = null;
     isEngineActive = false;
@@ -752,16 +815,35 @@ class PrompterViewModel extends ChangeNotifier {
     _lastCumulative = '';
     _physics.stop();
     _notify();
-    Timer(const Duration(milliseconds: 300), () {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(milliseconds: 300), () {
       if (_disposed) return;
       if (!_userWantsVoice || isEngineActive) return;
       _startBackend();
     });
+  }
+
+  /// 稿件词表（对应 iOS `biasVocabulary`）：出现 ≤2 次的词按显示长度降序取前 60 个，
+  /// 传给识别后端做 contextualStrings，提升专有名词识别率。
+  List<String> _biasVocabulary() {
+    final freq = <String, int>{};
+    final display = <String, String>{};
+    for (final t in _scriptIndex.tokens) {
+      freq[t.key] = (freq[t.key] ?? 0) + 1;
+      display.putIfAbsent(t.key, () => t.raw);
+    }
+    final rare = freq.entries.where((e) => e.value <= 2).map((e) => e.key).toList();
+    rare.sort((a, b) => (display[b] ?? '').length.compareTo((display[a] ?? '').length));
+    return rare.take(60).map((k) => display[k] ?? k).toList();
   }
 
   /// 识别累积串 → 引擎窄窗口增量对齐（FollowMatcher：token 下标域）
   void handleCumulative(String text, {DateTime? now}) {
     _lastCumulative = text;
+    if (text.isNotEmpty) {
+      _sessionProducedText = true;
+      _startFailureCount = 0;
+    }
     // 手动跳转保持期内：跟读不推进，等用户读到跳转位置附近
     final hold = _holdUntil;
     if (hold != null && (now ?? DateTime.now()).isBefore(hold)) {
@@ -1031,6 +1113,8 @@ class PrompterViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _toastTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _voiceGeneration++;
     _ticker?.stop();
     _ticker?.dispose();
     _ticker = null;

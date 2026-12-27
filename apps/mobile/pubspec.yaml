@@ -37,6 +37,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   cue_engine:
     path: ../../packages/cue_engine
+  cueline_native:
+    path: ../../packages/cueline_native
   shared_preferences: ^2.5.6
   file_selector: ^1.1.0
   flutter_slidable: ^5.3.0

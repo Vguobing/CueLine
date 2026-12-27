@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 相机预览 / 录制 / 拍照（等效参照版 Info.plist 权限文案） -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 语音跟读识别 + 录制带声音 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <queries>
+        <!-- Android 11+ 包可见性：查询系统语音识别服务（SpeechRecognizer） -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+</manifest>

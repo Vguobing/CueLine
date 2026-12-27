@@ -1,8 +1,10 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:cueline_native/cueline_native.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/theme.dart';
+import 'native_bridge.dart';
 import 'prompter_canvas.dart';
 import 'prompter_view_model.dart';
 import 'prompter_widgets.dart';
@@ -23,6 +25,9 @@ class StageModePage extends StatefulWidget {
 
 class _StageModePageState extends State<StageModePage> {
   double _brightness = 0.5;
+  // 全屏提词台临时调屏幕亮度（与参照版 StageModeView 一致）：进入时记住原亮度并设到当前值，退出恢复
+  double? _savedBrightness;
+  bool _nativeBrightness = false;
   bool _layoutScheduled = false;
   Size? _lastSize;
   double? _lastSafeTop;
@@ -30,11 +35,39 @@ class _StageModePageState extends State<StageModePage> {
   @override
   void initState() {
     super.initState();
+    if (NativeBridge.available) {
+      _nativeBrightness = true;
+      CueLineNative.instance.getBrightness().then((v) {
+        if (!mounted) return;
+        if (v == null) {
+          _nativeBrightness = false;
+          return;
+        }
+        _savedBrightness = v;
+        final target = v < 0.05 ? 0.05 : v;
+        setState(() => _brightness = target);
+        CueLineNative.instance.setBrightness(target);
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _syncLayout();
       widget.vm.startTicking();
     });
+  }
+
+  @override
+  void dispose() {
+    if (_nativeBrightness) {
+      final saved = _savedBrightness;
+      if (saved != null) CueLineNative.instance.setBrightness(saved);
+    }
+    super.dispose();
+  }
+
+  void _onBrightnessChanged(double v) {
+    setState(() => _brightness = v);
+    if (_nativeBrightness) CueLineNative.instance.setBrightness(v);
   }
 
   void _syncLayout() {
@@ -236,7 +269,7 @@ class _StageModePageState extends State<StageModePage> {
                       value: _brightness.clamp(0.05, 1.0),
                       min: 0.05,
                       max: 1.0,
-                      onChanged: (v) => setState(() => _brightness = v),
+                      onChanged: _onBrightnessChanged,
                     ),
                   ),
                 ),

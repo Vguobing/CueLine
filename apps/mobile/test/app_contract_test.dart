@@ -16,17 +16,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// - 8 条可用行为测试等价重写：A2（就绪 / 极简对齐）、A4（画布接 VM，见 prompter_page_test）、
 ///   A5（工具键真动作，见 prompter_page_test）、A6（阅读行口径统一）、A9 / A10（跟读常驻 + 重连保游标）、
 ///   A11（跳转保持期 8 秒）、A12（稿件键 token 域）；
-/// - 4 条是 iOS 原生语音后端（SpeechBackend.swift：A1 音量节流、A3 下载进度、A7 麦克风 tap 日志、
-///   A8 音频会话模式）的源码契约：Flutter 侧 M3 无原生语音后端（`SpeechDriver` 接口占位），
-///   这 4 条在 M4 原生语音插件落地时按插件源码重写，本文件不伪造。
+/// - 4 条是原生语音后端（SpeechBackend.swift：A1 音量节流、A3 下载进度、A7 麦克风 tap 日志、
+///   A8 音频会话模式）的源码契约：M4 原生插件 `cueline_native` 落地后改为对插件 iOS 源码断言
+///   （见文件末尾「A1 / A3 / A7 / A8」一条）。
 
 String _source(String relative) => File(relative).readAsStringSync();
+
+/// 原生插件 iOS 源码（apps/mobile 测试工作目录 → ../../packages/cueline_native/...）
+String _sourcePlugin(String file) => File(
+  '../../packages/cueline_native/ios/cueline_native/Sources/cueline_native/$file',
+).readAsStringSync();
 
 class _FakeDriver implements SpeechDriver {
   bool startResult = true;
   int startCalls = 0;
   int stopCalls = 0;
   void Function(String)? _onCumulative;
+  void Function()? _onReady;
   void Function(String)? _onError;
   void Function()? _onFinal;
 
@@ -40,6 +46,7 @@ class _FakeDriver implements SpeechDriver {
   }) {
     startCalls++;
     _onCumulative = onCumulative;
+    _onReady = onReady;
     _onError = onError;
     _onFinal = onFinal;
     return startResult;
@@ -48,6 +55,7 @@ class _FakeDriver implements SpeechDriver {
   @override
   void stop() => stopCalls++;
 
+  void emitReady() => _onReady!();
   void emitCumulative(String t) => _onCumulative!(t);
   void emitError(String m) => _onError!(m);
   void emitFinal() => _onFinal!();
@@ -111,7 +119,7 @@ void main() {
     final drivers = <_FakeDriver>[];
     final (vm, _) = await _vm(
       content: '大家好，欢迎来到今天的节目。感谢收看，我们下期再见。',
-      speechFactory: () {
+      speechFactory: ({List<String> contextualStrings = const []}) {
         final d = _FakeDriver();
         drivers.add(d);
         return d;
@@ -119,6 +127,10 @@ void main() {
     );
     fakeAsync((async) {
       vm.startVoice();
+      // M4：原生语音异步就绪——start 受理后先处于准备态，onReady 到达才算开启
+      expect(vm.isRunning, false);
+      expect(vm.isVoicePreparing, true);
+      drivers.last.emitReady();
       expect(vm.isRunning, true);
       drivers.last.emitCumulative('大家好欢迎来到');
       final cursor = vm.engine.cursor;
@@ -133,6 +145,7 @@ void main() {
       expect(vm.statusMessage, contains('正在自动恢复'));
       async.elapse(const Duration(milliseconds: 1600));
       expect(drivers.length, 2);
+      drivers.last.emitReady();
       expect(vm.isRunning, true);
       expect(vm.engine.cursor, cursor);
 
@@ -142,6 +155,7 @@ void main() {
       expect(vm.engine.cursor, cursor);
       async.elapse(const Duration(milliseconds: 400));
       expect(drivers.length, 3);
+      drivers.last.emitReady();
       expect(vm.isRunning, true);
 
       // 用户手动关闭：停掉且不再重连
@@ -184,5 +198,26 @@ void main() {
     vm.handleCumulative('欢迎使用CueLine');
     expect(vm.engine.cursor, 5);
     expect(vm.scriptIndex.tokens[vm.engine.cursor - 1].key, 'cueline');
+  });
+
+  test('A1 / A3 / A7 / A8 — 原生语音后端源码契约（M4 插件复用参照版 SpeechBackend.swift）', () {
+    final src = _sourcePlugin('SpeechBackend.swift');
+    // A1：音量节流时间戳不得是 static 共享（且不得与局部快照混用）→ 用每次启动独立的 MicThrottleState
+    expect(src.contains('static var lastLevelSentAt'), false);
+    expect(src.contains('let lastSent = Self.lastLevelSentAt'), false);
+    expect(src.contains('MicThrottleState'), true);
+    expect(src.contains('MicLevel.peak'), true);
+    // A3：模型下载进度不得再除以 totalUnitCount（SFSpeech 路径无下载进度换算）
+    expect(src.contains('fractionCompleted) / total'), false);
+    // A7：麦克风 tap 失败 / 就绪必须可诊断
+    expect(src.contains('engine.start()'), true);
+    expect(src.contains('print("[CueLine]'), true);
+    expect(src.contains('tap 已就绪') || src.contains('麦克风 tap 启动'), true);
+    // A8：共享音频会话必须 .videoRecording 模式；严禁 .measurement；相机不得覆盖应用音频会话
+    expect(src.contains('mode: .videoRecording'), true);
+    expect(src.contains('mode: .measurement'), false);
+    final camera = _sourcePlugin('CameraManager.swift');
+    expect(camera.contains('automaticallyConfiguresApplicationAudioSession = false'), true);
+    expect(camera.contains('automaticallyConfiguresApplicationAudioSession = true'), false);
   });
 }
