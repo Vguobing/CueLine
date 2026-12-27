@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：平台重构（Flutter 跨平台 iOS + Android，鸿蒙预留；见 `docs/平台路线评估.md`）→ 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：平台重构 **M2**（CueCore → Dart 引擎；M0 评估 ✅、M1 工具链 + Flutter 空壳 `apps/mobile` ✅ 见 `docs/平台路线评估.md`）→ M3 界面 → M4 原生插件 → M5 验收切换 → 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -33,7 +33,8 @@
 CueCore/            平台无关引擎包（纯 Swift）
   Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements · BeautyTuning
   Tests/            81 项单元测试
-CueLine/            iOS App（SwiftUI，iOS 17+）
+apps/mobile/        Flutter 跨平台 App（M1 空壳；一套代码跑 iOS + Android，界面/引擎/插件在 M2–M4 填充）
+CueLine/            iOS 原生 App（SwiftUI，iOS 17+；V0.0.049 参照版，重构期冻结新功能）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Beauty/           美颜滤镜（BeautyCaptureEngine / BeautyMetalKernel / BeautyFilter / BeautyPreviewView）
   Voice/            SFSpeechRecognizer 端侧识别
