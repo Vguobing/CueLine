@@ -1,0 +1,17 @@
+name: cue_engine
+description: >-
+  CueLine 跨平台核心引擎：CueCore（Swift）的纯 Dart 移植。
+  文本归一化 / 拼音音近键 / 稿件分词索引 / 极简跟读对齐 / 跟读引擎状态 /
+  滚动弹簧与连续目标 / 智能断行 / 美颜参数与肤色掩膜 LUT / AI 与权益端口。
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  characters: ^1.4.0
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^6.0.0

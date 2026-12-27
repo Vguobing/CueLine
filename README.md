@@ -2,7 +2,7 @@
 
 把稿子导进 iPhone，开口朗读，文字跟着你走；念稿外的话它停；回到稿子它接上；跳读它自己找回。对标 QCam 的智能跟读，全程本地运行、零上传。
 
-**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：平台重构 **M2**（CueCore → Dart 引擎；M0 评估 ✅、M1 工具链 + Flutter 空壳 `apps/mobile` ✅ 见 `docs/平台路线评估.md`）→ M3 界面 → M4 原生插件 → M5 验收切换 → 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
+**当前版本 V0.0.049**（美颜 V1 已上线：磨皮 / 美白 / 清晰（默认 30/15/20）+ 总开关，预览 = 录制 = 拍照同一条滤镜链同一帧；Metal 两趟融合内核 3.29ms/帧 @1080p 零丢帧（Core Image 原链保留回退）；录制切 AVAssetWriter 支持暂停/继续；拍照取最新滤镜帧；打开 App 默认直接进「拍摄」页 ｜ 之前：第三轮界面改版 + 美颜面板 UI（V0.0.048）、Phase 1–4、智能自动断行、倒计时、稿件库重做 等）｜ 下一步：平台重构 **M3**（Flutter 界面复刻；M0 评估 ✅、M1 工具链 + Flutter 空壳 `apps/mobile` ✅、M2 Dart 引擎 `packages/cue_engine` ✅ 81 条测试全过 + Swift↔Dart 对拍一致 见 `docs/平台路线评估.md`）→ M3 界面 → M4 原生插件 → M5 验收切换 → 美颜 V2 / 自动剪辑 / 商业化 → Phase 5 → AI 1.0（`docs/待办.md`）→ 完整路线见 `工作手册.md` 第 10 节。
 
 ## 文档（先读工作手册）
 
@@ -33,7 +33,8 @@
 CueCore/            平台无关引擎包（纯 Swift）
   Sources/CueCore/  FollowMatcher（跟读核心）· FollowEngine · ScriptIndex · ScrollPhysics · SmartLineBreak · ScriptAssistant · Entitlements · BeautyTuning
   Tests/            81 项单元测试
-apps/mobile/        Flutter 跨平台 App（M1 空壳；一套代码跑 iOS + Android，界面/引擎/插件在 M2–M4 填充）
+packages/cue_engine/ 纯 Dart 核心引擎（M2：CueCore 的 Dart 移植，8 模块 + 拼音/繁转简生成表；81 项 Dart 测试 = 68 条纯逻辑移植 + 13 条 Swift↔Dart 对拍；说明见包内 README.md）
+apps/mobile/        Flutter 跨平台 App（M1 空壳；一套代码跑 iOS + Android，界面/引擎/插件在 M3–M4 填充）
 CueLine/            iOS 原生 App（SwiftUI，iOS 17+；V0.0.049 参照版，重构期冻结新功能）
   Prompter/         提词浮窗、渲染画布、换行器、编排器、相机/录制
   Beauty/           美颜滤镜（BeautyCaptureEngine / BeautyMetalKernel / BeautyFilter / BeautyPreviewView）
@@ -48,7 +49,8 @@ project.yml         XcodeGen 工程定义（改后 xcodegen generate）
 ## 常用命令
 
 ```bash
-cd CueCore && swift test --enable-xctest        # 引擎单测（改引擎必跑）
+cd CueCore && swift test --enable-xctest        # 引擎单测（改引擎必跑；参照版，81 项）
+cd packages/cue_engine && dart test             # Dart 引擎测试（81 项：68 移植 + 13 Swift↔Dart 对拍）
 xcodegen generate                               # 新增 Swift 文件后重新生成工程
 xcodebuild build -project CueLine.xcodeproj -scheme CueLine \
   -destination 'platform=iOS,id=<UDID>' -allowProvisioningUpdates
