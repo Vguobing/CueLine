@@ -3,6 +3,8 @@ import 'package:cueline/app/settings_store.dart';
 import 'package:cueline/data/script_repository.dart';
 import 'package:cueline/models/script_item.dart';
 import 'package:cueline/prompter/prompter_canvas.dart';
+import 'package:cueline/prompter/prompter_widgets.dart';
+import 'package:cueline/prompter/recording_facade.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -367,4 +369,83 @@ void main() {
     store.setMirrorH(false);
     await tester.pump();
   });
+
+  testWidgets('录制计时每秒自刷新：录制中走表 / 暂停冻结 / 继续接着走 / 停止归零（2026-12-28 真机回归）', (tester) async {
+    final cam = _FakeRecordingFacade();
+    await tester.pumpWidget(MaterialApp(
+      home: ListenableBuilder(
+        listenable: cam,
+        builder: (_, _) => Center(child: RecordingClock(camera: cam)),
+      ),
+    ));
+    expect(find.text('00:00'), findsOneWidget, reason: '未录制时显示 00:00');
+
+    cam.push(recording: true, paused: false, elapsed: 0);
+    await tester.pump();
+    expect(find.text('00:00'), findsOneWidget);
+
+    // 时间流逝不会触发任何通知：靠计时组件自己的 1s 定时器刷新（真机 bug 就是没有它，停在 00:00）
+    cam.value = 1.2;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('00:01'), findsOneWidget, reason: '录制中无外部通知也要每秒刷新');
+
+    cam.value = 65.7;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('01:05'), findsOneWidget, reason: '超过 1 分钟按 mm:ss 显示');
+
+    cam.push(paused: true); // 暂停：门面 elapsed 冻结在暂停时刻，界面停表
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('01:05'), findsOneWidget, reason: '暂停期间计时冻结');
+
+    cam.push(paused: false); // 继续：恢复每秒刷新
+    await tester.pump();
+    cam.value = 67.0;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('01:07'), findsOneWidget, reason: '继续后接着走');
+
+    cam.push(recording: false, paused: false, elapsed: 0);
+    await tester.pump();
+    expect(find.text('00:00'), findsOneWidget, reason: '停止归零');
+  });
+}
+
+/// 录制门面假实现：elapsed 由测试手动驱动（真门面的 elapsed 随时间变但不会通知界面）
+class _FakeRecordingFacade extends RecordingFacade {
+  bool recording = false;
+  bool paused = false;
+  double value = 0;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  bool get isRecording => recording;
+
+  @override
+  bool get isPaused => paused;
+
+  @override
+  String get statusText => '';
+
+  @override
+  double elapsed({DateTime? now}) => value;
+
+  @override
+  void startRecording() {}
+
+  @override
+  void stopRecording() {}
+
+  @override
+  void togglePause() {}
+
+  @override
+  void capturePhoto() {}
+
+  void push({bool? recording, bool? paused, double? elapsed}) {
+    if (recording != null) this.recording = recording;
+    if (paused != null) this.paused = paused;
+    if (elapsed != null) value = elapsed;
+    notifyListeners();
+  }
 }

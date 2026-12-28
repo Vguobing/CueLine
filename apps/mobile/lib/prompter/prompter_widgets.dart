@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app/theme.dart';
 import 'prompter_view_model.dart';
+import 'recording_facade.dart';
 
 /// 按压反馈：按下去缩到 94%、略变暗，松手回弹（对应 iOS `PressableControlStyle`）
 class PressableButton extends StatefulWidget {
@@ -468,5 +471,69 @@ class GlassDecoration {
       color: Colors.black.withValues(alpha: blackOpacity),
       border: Border.all(color: borderColor, width: 1),
     );
+  }
+}
+
+/// 录制计时文字（顶部状态行「● 00:00」）：录制中每秒自刷新一次，暂停时显示冻结值，停止归零。
+///
+/// 真机真 bug 回归（2026-12-28）：`elapsed()` 随时间变化不会发出任何通知，页面只在相机状态
+/// 事件（开录/暂停/继续/停止）时重建——平时计时停在开录那一刻的 00:00（模拟器上因语音重连
+/// 的 onLevel 高频通知掩盖了它）。所以计时文字自己起 1s 周期定时器（与参照版 iOS 每秒刷新同口径）。
+class RecordingClock extends StatefulWidget {
+  const RecordingClock({super.key, required this.camera, this.style});
+
+  final RecordingFacade camera;
+  final TextStyle? style;
+
+  @override
+  State<RecordingClock> createState() => _RecordingClockState();
+}
+
+class _RecordingClockState extends State<RecordingClock> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant RecordingClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTimer();
+  }
+
+  /// 计时只在「录制中且未暂停」时走表；暂停/停止/非录制态停掉定时器（不空转耗电）
+  void _syncTimer() {
+    final running = widget.camera.isRecording && !widget.camera.isPaused;
+    if (running) {
+      _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  String _format() {
+    if (!widget.camera.isRecording) return '00:00';
+    final sec = widget.camera.elapsed().toInt();
+    final mm = (sec ~/ 60).toString().padLeft(2, '0');
+    final ss = (sec % 60).toString().padLeft(2, '0');
+    return '$mm:$ss';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(_format(), style: widget.style);
   }
 }

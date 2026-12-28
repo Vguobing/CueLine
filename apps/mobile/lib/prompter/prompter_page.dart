@@ -283,14 +283,6 @@ class _PrompterPageState extends State<PrompterPage> {
     }
   }
 
-  String _recordingElapsed() {
-    if (!_camera.isRecording) return '00:00';
-    final sec = _camera.elapsed().toInt();
-    final mm = (sec ~/ 60).toString().padLeft(2, '0');
-    final ss = (sec % 60).toString().padLeft(2, '0');
-    return '$mm:$ss';
-  }
-
   String? _statusNotice() {
     if (_vm.isVoicePreparing) return '正在准备语音识别…';
     if (_vm.statusMessage.isNotEmpty) return _vm.statusMessage;
@@ -456,8 +448,8 @@ class _PrompterPageState extends State<PrompterPage> {
               ),
             ),
             const SizedBox(width: 6),
-            Text(
-              _recordingElapsed(),
+            RecordingClock(
+              camera: _camera,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
